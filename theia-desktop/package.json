@@ -1,12 +1,14 @@
 {
   "name": "@mecraft/meide-theia-desktop",
   "private": true,
-  "version": "0.1.0-pilot.1",
+  "version": "0.2.0-pilot.2",
   "license": "MIT",
+  "main": "lib/backend/electron-main.js",
   "scripts": {
     "build": "theia build --mode production",
     "rebuild": "theia rebuild:electron",
-    "start": "theia start"
+    "download:plugins": "theia download:plugins",
+    "start": "theia start --plugins=local-dir:builtin-plugins,local-dir:plugins"
   },
   "dependencies": {
     "@theia/core": "1.77.1",
@@ -19,12 +21,25 @@
     "@theia/monaco": "1.77.1",
     "@theia/navigator": "1.77.1",
     "@theia/outline-view": "1.77.1",
+    "@theia/output": "1.77.1",
+    "@theia/plugin-ext": "1.77.1",
+    "@theia/plugin-ext-vscode": "1.77.1",
     "@theia/preferences": "1.77.1",
+    "@theia/process": "1.77.1",
+    "@theia/scm": "1.77.1",
+    "@theia/search-in-workspace": "1.77.1",
+    "@theia/terminal": "1.77.1",
+    "@theia/vsx-registry": "1.77.1",
     "@theia/workspace": "1.77.1"
   },
   "devDependencies": {
     "@theia/cli": "1.77.1",
     "electron": "45.4.1"
+  },
+  "theiaPluginsDir": "plugins",
+  "theiaPlugins": {
+    "vscode-builtin-git": "https://open-vsx.org/api/vscode/git/1.95.3/file/vscode.git-1.95.3.vsix",
+    "vscode-builtin-git-base": "https://open-vsx.org/api/vscode/git-base/1.95.3/file/vscode.git-base-1.95.3.vsix"
   },
   "theia": {
     "target": "electron",
@@ -33,11 +48,19 @@
         "applicationName": "meIDE",
         "defaultTheme": {
           "light": "light",
-          "dark": "dark"
+          "dark": "meCraft Dark Gold Sanctuary"
         },
         "preferences": {
-          "workbench.colorTheme": "dark",
-          "files.autoSave": "afterDelay"
+          "workbench.colorTheme": "meCraft Dark Gold Sanctuary",
+          "editor.fontFamily": "'Cascadia Code', 'JetBrains Mono', 'IBM Plex Sans Thai', Consolas, monospace",
+          "editor.fontSize": 14,
+          "files.autoSave": "afterDelay",
+          "terminal.integrated.shell.windows": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+          "terminal.integrated.profiles.windows": {
+            "PowerShell": {
+              "path": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"
+            }
+          }
         },
         "electron": {
           "windowOptions": {

@@ -3,6 +3,5 @@ lib/
 src-gen/
 dist/
 plugins/
-esbuild.mjs
 gen-esbuild.*.mjs
 *.log
