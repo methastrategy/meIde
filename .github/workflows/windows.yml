@@ -1,0 +1,28 @@
+name: Build Windows studio release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test -- --dir tests
+      - run: npm run build
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - run: npm run desktop:build -- --no-bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meide-windows
+          path: src-tauri/target/release/meide.exe
+          if-no-files-found: error

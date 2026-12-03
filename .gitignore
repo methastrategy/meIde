@@ -1,0 +1,9 @@
+node_modules/
+dist/
+dist-ssr/
+target/
+.vercel/
+*.local
+.env
+.env.*
+!.env.example
