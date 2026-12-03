@@ -1,0 +1,53 @@
+{
+  "name": "@mecraft/meide-theia-desktop",
+  "private": true,
+  "version": "0.1.0-pilot.1",
+  "license": "MIT",
+  "scripts": {
+    "build": "theia build --mode production",
+    "rebuild": "theia rebuild:electron",
+    "start": "theia start"
+  },
+  "dependencies": {
+    "@theia/core": "1.77.1",
+    "@theia/editor": "1.77.1",
+    "@theia/electron": "1.77.1",
+    "@theia/filesystem": "1.77.1",
+    "@theia/keymaps": "1.77.1",
+    "@theia/markers": "1.77.1",
+    "@theia/messages": "1.77.1",
+    "@theia/monaco": "1.77.1",
+    "@theia/navigator": "1.77.1",
+    "@theia/outline-view": "1.77.1",
+    "@theia/preferences": "1.77.1",
+    "@theia/workspace": "1.77.1"
+  },
+  "devDependencies": {
+    "@theia/cli": "1.77.1",
+    "electron": "45.4.1"
+  },
+  "theia": {
+    "target": "electron",
+    "frontend": {
+      "config": {
+        "applicationName": "meIDE",
+        "defaultTheme": {
+          "light": "light",
+          "dark": "dark"
+        },
+        "preferences": {
+          "workbench.colorTheme": "dark",
+          "files.autoSave": "afterDelay"
+        },
+        "electron": {
+          "windowOptions": {
+            "title": "meIDE — meCraft AI IDE",
+            "backgroundColor": "#10151f",
+            "width": 1280,
+            "height": 840
+          }
+        }
+      }
+    }
+  }
+}
