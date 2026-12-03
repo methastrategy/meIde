@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { setupMockDom } from '../../../packages/studio-shell/tests/mock-dom';
+import { setupMockDom } from '../packages/studio-shell/tests/mock-dom';
 import {
   MeIDEApp,
   getFileLanguage,

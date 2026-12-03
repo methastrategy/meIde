@@ -39,6 +39,7 @@
     ],
     "windows": {
       "nsis": {
+        "installerIcon": "icons/icon.ico",
         "startMenuFolder": "meIDE",
         "installMode": "both"
       }

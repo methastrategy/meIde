@@ -1,0 +1,70 @@
+name: Verify and package web
+
+on:
+  pull_request:
+  push:
+    tags:
+      - 'web-v*'
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run test --if-present -- --dir tests
+      - run: npm run build
+      - name: Create web archive and provenance
+        env:
+          WEB_ASSET: mecraft-meide-web
+        run: |
+          set -euo pipefail
+          test -f dist/index.html
+          mkdir web-release
+          (cd dist && zip -q -r "../web-release/$WEB_ASSET.zip" .)
+          python - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          name = os.environ['WEB_ASSET']
+          archive = Path('web-release') / (name + '.zip')
+          with archive.open('rb') as file:
+              digest = hashlib.file_digest(file, 'sha256').hexdigest()
+          metadata = {
+              'repo': os.environ['GITHUB_REPOSITORY'],
+              'tag': os.environ['GITHUB_REF_NAME'],
+              'commit': os.environ['GITHUB_SHA'],
+              'asset': archive.name,
+              'size': archive.stat().st_size,
+              'sha256': digest,
+          }
+          archive.with_suffix('.json').write_text(json.dumps(metadata, indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mecraft-meide-web
+          path: web-release/
+          if-no-files-found: error
+
+  publish-web:
+    if: startsWith(github.ref, 'refs/tags/web-v')
+    needs: web
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: mecraft-meide-web
+          path: web-release
+      - name: Publish versioned web assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" web-release/* --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false --title "Web build $GITHUB_REF_NAME" --notes "Versioned web assets for the meCraft portal."
