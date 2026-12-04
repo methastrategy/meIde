@@ -60,6 +60,7 @@
           "ai-features.AiEnable.enableAI": true,
           "ai-features.ollama.ollamaHost": "http://127.0.0.1:11434",
           "ai-features.ollama.ollamaModels": ["qwen2.5-coder:0.5b"],
+          "ai-features.chat.defaultChatAgent": "Universal",
           "ai-features.openAiOfficial.allowEnvironmentApiKey": false,
           "ai-features.agentSettings": {
             "Universal": {
