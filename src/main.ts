@@ -260,7 +260,7 @@ Welcome to **meIDE**, the dedicated next-gen AI Integrated Development Environme
 - **📐 Mathematical KaTeX & Markdown:** Real-time split preview for equations:
   $$\\int_{-\\infty}^{\\infty} e^{-x^2} dx = \\sqrt{\\pi}$$
 - **💻 Integrated Terminal CLI:** Type \`help\`, \`stats\`, \`version\`, or \`ls\` in the bottom terminal.
-- **🛡️ In-Device RAM Copilot:** Offline AI assistance for code explanation, refactoring, security audits, and summarization.
+- **🛡️ In-Device RAM Copilot:** Examples for code explanation, refactoring, security review, and summaries.
 
 ---
 
@@ -339,7 +339,7 @@ export class MeIDEApp {
     {
       id: 'msg_init',
       sender: 'ai',
-      text: 'Hello! I am your In-Device AI Copilot running strictly in local RAM. How can I help with your code or documents today?',
+      text: 'Try a Copilot demo. Responses illustrate the interface and do not run a model or a security scan.',
       time: 'Just now',
     },
   ];
@@ -655,7 +655,7 @@ export class MeIDEApp {
               <button type="button" class="ide-ai-chip" data-chip="explain">💡 Explain</button>
               <button type="button" class="ide-ai-chip" data-chip="summarize">📝 Summarize</button>
               <button type="button" class="ide-ai-chip" data-chip="format">⚡ Format</button>
-              <button type="button" class="ide-ai-chip" data-chip="audit">🛡️ Audit</button>
+              <button type="button" class="ide-ai-chip" data-chip="audit">🛡️ ${isTh ? 'ตัวอย่างการตรวจ' : 'Audit Demo'}</button>
               <button type="button" class="ide-ai-chip" data-chip="refactor">✨ Refactor</button>
             </div>
 
@@ -1398,15 +1398,15 @@ export class MeIDEApp {
     if (p.includes('explain')) {
       replyText = `Analysis of "${active?.name}":\nThis file is written in ${active?.language}. It contains ${active?.content.split('\n').length} lines. All code executes locally in RAM without external network calls.`;
     } else if (p.includes('audit')) {
-      replyText = `Local Security Audit for "${active?.name}":\n✓ 100% Client-Side RAM Execution verified.\n✓ No external data exfiltration.\n✓ Zero telemetry hooks detected.`;
+      replyText = this.lang === 'th' ? 'ตัวอย่างการตรวจความปลอดภัย ยังไม่ได้สแกนโค้ดหรือเครือข่าย' : 'Security audit demo. No code or network scan was run.';
     } else if (p.includes('summarize')) {
       replyText = `Summary of "${active?.name}":\nFile purpose: ${active?.name.includes('welcome') ? 'Onboarding documentation and keyboard cheat sheet' : 'Code module or settings data'}.\nSize: ${formatBytes(active?.content.length || 0)}.`;
     } else if (p.includes('format')) {
-      replyText = `Formatted code for ${active?.name}. All indentations set to 2 spaces.`;
+      replyText = 'Formatting demo. No file was changed.';
     } else if (p.includes('refactor')) {
       replyText = `Suggested refactoring for ${active?.name}:\nCode follows modular single-responsibility principles.`;
     } else {
-      replyText = `meIDE In-Device Copilot processed: "${prompt}".\nExecuted locally in device RAM.`;
+      replyText = 'Copilot demo. Try one of the example prompts.';
     }
 
     this.aiMessages.push({

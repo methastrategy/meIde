@@ -102,8 +102,8 @@ describe('meIDE Standalone AI IDE Engine Suite', () => {
 
     app.handleAiPrompt('audit security');
     const lastMsg = app.aiMessages[app.aiMessages.length - 1];
-    expect(lastMsg.text).toContain('Local Security Audit');
-    expect(lastMsg.text).toContain('100% Client-Side RAM');
+    expect(lastMsg.text).toContain('Security audit demo');
+    expect(lastMsg.text).toContain('No code or network scan was run.');
 
     app.handleAiPrompt('explain');
     const explainMsg = app.aiMessages[app.aiMessages.length - 1];
