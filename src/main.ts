@@ -1,6 +1,7 @@
 import './styles.css';
 import {
   formatBytes,
+  createLauncherBridge,
   getAuthSession,
   saveAuthSession,
   clearAuthSession,
@@ -244,7 +245,7 @@ export function renderMarkdownHtml(md: string): string {
   return sanitizeRenderedHtml(html);
 }
 
-const DEFAULT_WELCOME_MD = `# 💻 meIDE — Private-First AI IDE & Code Copilot
+const DEFAULT_WELCOME_MD = `# 💻 meIDE — Editor and Copilot Preview
 
 Welcome to **meIDE**, the dedicated next-gen AI Integrated Development Environment built for speed, privacy, and distraction-free development.
 
@@ -260,7 +261,7 @@ Welcome to **meIDE**, the dedicated next-gen AI Integrated Development Environme
 - **📐 Mathematical KaTeX & Markdown:** Real-time split preview for equations:
   $$\\int_{-\\infty}^{\\infty} e^{-x^2} dx = \\sqrt{\\pi}$$
 - **💻 Integrated Terminal CLI:** Type \`help\`, \`stats\`, \`version\`, or \`ls\` in the bottom terminal.
-- **🛡️ In-Device RAM Copilot:** Examples for code explanation, refactoring, security review, and summaries.
+- **🛡️ Copilot Demo:** Examples for code explanation, refactoring, security review, and summaries.
 
 ---
 
@@ -298,7 +299,7 @@ export class MeIDEApp {
       name: 'scratchpad.ts',
       path: '/workspace/scratchpad.ts',
       language: 'typescript',
-      content: `// ⚡ meIDE TypeScript Scratchpad\n// 100% In-Device RAM Execution\n\ninterface SystemMetrics {\n  memoryUsage: string;\n  status: 'optimal' | 'busy';\n  inDeviceOnly: boolean;\n}\n\nexport function auditSystem(): SystemMetrics {\n  return {\n    memoryUsage: '34.2 MB',\n    status: 'optimal',\n    inDeviceOnly: true,\n  };\n}\n\nconsole.log('meIDE Ready:', auditSystem());\n`,
+      content: `// ⚡ meIDE TypeScript Scratchpad\n// Example metrics with fixed values\n\ninterface SystemMetrics {\n  memoryUsage: string;\n  status: 'optimal' | 'busy';\n  inDeviceOnly: boolean;\n}\n\nexport function exampleMetrics(): SystemMetrics {\n  return {\n    memoryUsage: '34.2 MB',\n    status: 'optimal',\n    inDeviceOnly: true,\n  };\n}\n\nconsole.log('meIDE Ready:', exampleMetrics());\n`,
       isDirty: false,
     },
     {
@@ -367,6 +368,8 @@ export class MeIDEApp {
   public steamUpdateLogs: string[] = [];
   public steamUpdateCompleted: boolean = false;
 
+  private readonly isNativeDesktop = createLauncherBridge().isTauri();
+
   constructor() {
     this.currentSession = getAuthSession();
     onAuthSessionChange((session) => {
@@ -377,7 +380,7 @@ export class MeIDEApp {
 
     const isTest = typeof process !== 'undefined' && Boolean(process.env?.VITEST || process.env?.NODE_ENV === 'test');
     const hasSkip = typeof window !== 'undefined' && Boolean(window.location && window.location.search && window.location.search.includes('skipSteam'));
-    if (!isTest && !hasSkip) {
+    if (this.isNativeDesktop && !isTest && !hasSkip) {
       this.runSteamStartupUpdate();
     }
   }
@@ -449,9 +452,9 @@ export class MeIDEApp {
         </div>
 
         <div class="meide-titlebar-right">
-          <button type="button" class="meide-header-btn" id="meide-btn-update" title="${isTh ? 'ตรวจสอบอัปเดตแบบ Steam' : 'Check for Updates (Steam Mode)'}">
+          ${this.isNativeDesktop ? `<button type="button" class="meide-header-btn" id="meide-btn-update" title="${isTh ? 'ตรวจสอบอัปเดตแบบ Steam' : 'Check for Updates (Steam Mode)'}">
             <span>⚡ Update</span>
-          </button>
+          </button>` : ''}
           <button type="button" class="meide-header-btn meide-auth-pill" id="meide-btn-auth" title="${this.currentSession ? this.currentSession.user.email : 'Sign in with Google'}">
             <span>${this.currentSession ? '👤 ' + (this.currentSession.user.fullName || this.currentSession.user.email.split('@')[0]) : '🔑 ' + (isTh ? 'เข้าสู่ระบบ Google' : 'Sign in with Google')}</span>
           </button>
@@ -474,7 +477,7 @@ export class MeIDEApp {
           <button type="button" class="meide-act-btn" id="meide-act-term" title="${isTh ? 'สลับหน้าต่าง Terminal' : 'Toggle Terminal'}">
             <span>📟</span>
           </button>
-          <button type="button" class="meide-act-btn" id="meide-act-copilot" title="${isTh ? 'In-Device AI Copilot' : 'In-Device AI Copilot'}">
+          <button type="button" class="meide-act-btn" id="meide-act-copilot" title="${isTh ? 'ตัวอย่าง Copilot' : 'Copilot demo'}">
             <span>🤖</span>
           </button>
           <div class="meide-act-spacer"></div>
@@ -630,10 +633,10 @@ export class MeIDEApp {
           </main>
 
           <!-- 4. Right AI Copilot Dock -->
-          <aside class="ide-ai-dock" aria-label="AI Copilot">
+          <aside class="ide-ai-dock" aria-label="Copilot demo">
             <div class="ide-ai-header">
               <div class="ide-ai-title">
-                <span>🤖 In-Device Copilot</span>
+                <span>🤖 ${isTh ? 'ตัวอย่าง Copilot' : 'Copilot Demo'}</span>
                 <span class="ide-ai-badge">RAM Only</span>
               </div>
               <button type="button" class="ide-icon-btn" id="meide-btn-clear-ai" title="${isTh ? 'ล้างการสนทนา' : 'Clear AI Chat'}">🗑️</button>
@@ -643,7 +646,7 @@ export class MeIDEApp {
               ${this.aiMessages.map(msg => `
                 <div class="ide-ai-msg ${msg.sender === 'ai' ? 'ide-ai-msg-ai' : 'ide-ai-msg-user'}">
                   <div class="ide-ai-msg-meta">
-                    <span>${msg.sender === 'ai' ? '✨ meIDE Copilot' : '👤 You'}</span>
+                    <span>${msg.sender === 'ai' ? '✨ Copilot Demo' : '👤 You'}</span>
                     <span>${msg.time}</span>
                   </div>
                   <div>${escapeHtml(msg.text)}</div>
@@ -660,7 +663,7 @@ export class MeIDEApp {
             </div>
 
             <div class="ide-ai-composer">
-              <textarea class="ide-ai-textarea" id="meide-ai-input" rows="2" placeholder="${isTh ? 'ถาม AI หรือสั่งให้เขียนโค้ด...' : 'Ask AI Copilot (100% In-Device RAM)...'}">${escapeHtml(this.aiInput)}</textarea>
+              <textarea class="ide-ai-textarea" id="meide-ai-input" rows="2" placeholder="${isTh ? 'ลองพิมพ์คำสั่งตัวอย่าง...' : 'Try an example prompt...'}">${escapeHtml(this.aiInput)}</textarea>
               <button type="button" class="ide-ai-send-btn" id="meide-btn-ai-send">${isTh ? 'ส่งคำสั่ง' : 'Send'}</button>
             </div>
           </aside>
