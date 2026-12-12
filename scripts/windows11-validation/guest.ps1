@@ -72,7 +72,8 @@ try {
   $env:RUSTUP_HOME = "$job\rustup"
   Run-Native "$job\rustup-init.exe" @('-y','--no-modify-path','--profile','minimal','--default-host','x86_64-pc-windows-gnu','--component','rust-analyzer','--component','rust-src')
   $env:Path = "$env:CARGO_HOME\bin;$env:Path"
-  $probe = Join-Path $job 'rust-link-probe'
+  $env:CARGO_TARGET_DIR = Join-Path $job 'cargo-target'
+  $probe = Join-Path $job ('rust-link-probe ' + [char]0x0E44 + [char]0x0E17 + [char]0x0E22)
   New-Item -ItemType Directory -Force -Path (Join-Path $probe 'src') | Out-Null
   Set-Content -LiteralPath (Join-Path $probe 'Cargo.toml') -Encoding ascii -Value @('[package]','name = "link_probe"','version = "0.1.0"','edition = "2024"')
   Set-Content -LiteralPath (Join-Path $probe 'src\main.rs') -Encoding ascii -Value 'fn main() { println!("LINK_PROBE_OK"); }'
@@ -121,6 +122,7 @@ try {
   @{
     Path = $env:Path
     CARGO_HOME = $env:CARGO_HOME
+    CARGO_TARGET_DIR = $env:CARGO_TARGET_DIR
     RUSTUP_HOME = $env:RUSTUP_HOME
     RUSTUP_TOOLCHAIN = $env:RUSTUP_TOOLCHAIN
     CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER = $env:CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER
