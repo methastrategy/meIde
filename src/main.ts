@@ -37,6 +37,15 @@ const iconPaths = {
   file: '<path d="M6 3h8l4 4v14H6V3Zm8 0v5h4"/>',
 };
 
+interface WorkspaceSessionEntry {
+  relativePath: string;
+  draftOnly: boolean;
+  active: boolean;
+  dirty: boolean;
+  content?: string;
+  baseContent?: string;
+}
+
 function icon(name: keyof typeof iconPaths): string {
   return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${iconPaths[name]}</svg>`;
 }
@@ -392,6 +401,7 @@ console.log(describeWorkspace(workspace));
   private scan?: AbortController;
   private indexedPaths?: Set<string>;
   private sessionTimeout?: ReturnType<typeof setTimeout>;
+  private sessionWrites: Promise<boolean> = Promise.resolve(true);
   private readonly languages = new LanguageServices(message => this.setStatus(message), () => this.refreshDiagnostics());
   private quickOpenVisible = false;
   private workspaceBusy = false;
@@ -458,25 +468,25 @@ console.log(describeWorkspace(workspace));
     this.rootEl = rootEl;
     this.render();
     if (isTauri()) {
-      if (localStorage.getItem('meide.resume') === '1') {
-        void invoke<string[]>('recent_projects').then(paths => {
-          if (paths.length && !this.folderOpen) return this.openRecent(0);
-        }).catch(error => this.reportError('Could not restore the previous project', error));
-      }
+      void invoke<string[]>('recent_projects').then(paths => {
+        if (paths.length && !this.folderOpen && !this.workspaceBusy) return this.openRecent(0);
+      }).catch(error => this.reportError('Could not restore the previous project', error));
       const desktopWindow = getCurrentWindow();
       let prompting = false;
       void desktopWindow.onCloseRequested(async event => {
-        this.storeSession();
-        if (prompting) {
-          event.preventDefault();
-          return;
-        }
-        if (!this.ideFiles.some(file => file.isDirty)) return;
+        if (!prompting && !this.sessionKey() && !this.ideFiles.some(file => file.isDirty)) return;
+        event.preventDefault();
+        if (prompting) return;
         prompting = true;
         try {
-          if (!await confirmDialog('Discard unsaved changes and close meIDE?', { title: 'meIDE', kind: 'warning' })) event.preventDefault();
+          const recovered = await this.storeSession() && Boolean(this.sessionKey());
+          if (this.ideFiles.some(file => file.isDirty)) {
+            const message = recovered ? 'Close meIDE and keep the unsaved drafts for next time?' :
+              'Discard unsaved changes and close meIDE?';
+            if (!await confirmDialog(message, { title: 'meIDE', kind: 'warning' })) return;
+          }
+          await desktopWindow.destroy();
         } catch (error) {
-          event.preventDefault();
           this.reportError('Could not close the window', error);
         } finally {
           prompting = false;
@@ -1149,20 +1159,24 @@ console.log(describeWorkspace(workspace));
   private scheduleSession(): void {
     if (!this.sessionKey()) return;
     clearTimeout(this.sessionTimeout);
-    this.sessionTimeout = setTimeout(() => this.storeSession(), 120);
+    this.sessionTimeout = setTimeout(() => { void this.storeSession(); }, 120);
   }
 
-  private storeSession(): void {
+  private storeSession(): Promise<boolean> {
     clearTimeout(this.sessionTimeout);
-    const key = this.sessionKey();
-    if (!key) return;
+    const path = this.openedFolderHandle;
+    if (typeof path !== 'string') return this.sessionWrites;
     const files = this.ideFiles.filter(file => file.isDirty || (file.diskPath && this.openIdeFileIds.includes(file.id)));
-    try {
-      localStorage.setItem(key, JSON.stringify(files.map(file => ({
-        relativePath: file.relativePath ?? file.name, draftOnly: !file.diskPath, active: file.id === this.activeIdeFileId, dirty: file.isDirty,
-        ...(file.isDirty ? { content: file.content, baseContent: file.baseContent } : {}),
-      }))));
-    } catch (error) { this.setStatus('Could not store recovery data: ' + String(error)); }
+    const entries: WorkspaceSessionEntry[] = files.map(file => ({
+      relativePath: file.relativePath ?? file.name, draftOnly: !file.diskPath, active: file.id === this.activeIdeFileId, dirty: Boolean(file.isDirty),
+      ...(file.isDirty ? { content: file.content, baseContent: file.baseContent } : {}),
+    }));
+    this.sessionWrites = this.sessionWrites.then(() => invoke<void>('save_project_session', { path, entries }))
+      .then(() => true, error => {
+        this.setStatus('Could not store recovery data: ' + String(error));
+        return false;
+      });
+    return this.sessionWrites;
   }
 
   private async openRecent(index: number): Promise<void> {
@@ -1486,7 +1500,7 @@ console.log(describeWorkspace(workspace));
       file.isDirty = file.content !== content;
       this.status = file.isDirty ? 'Unsaved changes' : `Saved ${file.name}`;
       this.terminalHistory.push('[meIDE] Saved ' + file.name);
-      this.storeSession();
+      void this.storeSession();
       this.render();
       return true;
     } catch (error) {
@@ -1556,12 +1570,17 @@ console.log(describeWorkspace(workspace));
   private async loadProject(path: string): Promise<void> {
     const name = await basename(path) || path;
     if (!await this.handleOpenFolder(name, [], path)) return;
-    localStorage.setItem('meide.resume', '1');
     const controller = new AbortController();
     this.scan = controller;
     const key = this.sessionKey()!;
-    let restored: { relativePath?: string; draftOnly?: boolean; active?: boolean; dirty?: boolean; content?: string; baseContent?: string }[] = [];
-    try { restored = JSON.parse(localStorage.getItem(key) ?? '[]'); } catch { /* Ignore invalid session metadata. */ }
+    let restored: WorkspaceSessionEntry[] = [];
+    try {
+      const saved = await invoke<WorkspaceSessionEntry[] | null>('load_project_session', { path });
+      restored = saved ?? JSON.parse(localStorage.getItem(key) ?? '[]');
+    } catch (error) {
+      this.reportError('Could not read recovery data', error);
+    }
+    if (controller.signal.aborted) return;
     for (const item of restored) {
       const relative = item.relativePath;
       if (!relative || !relative.split('/').every(part => part && part !== '..' && part !== '.' && !/[:\\]/.test(part))) continue;
@@ -1619,7 +1638,7 @@ console.log(describeWorkspace(workspace));
       this.editor = null;
       this.editorFileId = '';
       this.editorStates.delete(file.id);
-      this.storeSession();
+      void this.storeSession();
       this.render();
     }, async () => { if (file.id === this.activeIdeFileId) await this.handleSaveActiveFile(true); });
   }
@@ -1631,7 +1650,7 @@ console.log(describeWorkspace(workspace));
       const proceed = isTauri() ? await confirmDialog(message, { title: 'meIDE', kind: 'warning' }) : window.confirm(message);
       if (!proceed) { this.setStatus('Unsaved changes'); return false; }
     }
-    this.storeSession();
+    if (!await this.storeSession() && this.ideFiles.some(file => file.isDirty)) return false;
     const projectPath = typeof folderHandle === 'string' ? folderHandle : undefined;
     this.trusted = isTauri() ? await invoke<boolean>('set_project', { path: projectPath ?? null }) : false;
     this.scan?.abort();

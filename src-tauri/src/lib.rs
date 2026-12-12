@@ -14,7 +14,8 @@ pub fn run() {
     .manage(project::Project::default())
     .invoke_handler(tauri::generate_handler![
       get_cli_file_path, project::save_document, project::set_project, project::trust_project,
-      project::recent_projects, project::resume_project,
+      project::recent_projects, project::resume_project, project::load_project_session,
+      project::save_project_session,
       project::cancel_search, project::search_project, project::start_terminal, project::terminal_input,
       project::terminal_resize, project::close_terminal, project::project_git,
       services::toolchain, services::select_python, services::project_scripts, services::run_project_task,

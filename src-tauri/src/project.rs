@@ -1,5 +1,6 @@
 use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{
     fs,
     io::{BufRead, BufReader, Read, Write},
@@ -89,6 +90,65 @@ fn recent(app: &AppHandle) -> Vec<PathBuf> {
 #[tauri::command]
 pub fn recent_projects(app: AppHandle) -> Vec<PathBuf> {
     recent(&app)
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionEntry {
+    relative_path: String,
+    draft_only: bool,
+    active: bool,
+    dirty: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    content: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    base_content: Option<String>,
+}
+
+fn session_file(app: &AppHandle, project: &Project, path: &Path) -> Result<PathBuf> {
+    let root = root(project, false)?;
+    if dunce::canonicalize(path).map_err(error)? != root {
+        return Err("The active workspace changed.".into());
+    }
+    let id = Sha256::digest(root.to_string_lossy().as_bytes());
+    Ok(app
+        .path()
+        .app_local_data_dir()
+        .map_err(error)?
+        .join("sessions")
+        .join(format!("{id:x}.json")))
+}
+
+#[tauri::command]
+pub async fn load_project_session(
+    app: AppHandle,
+    project: State<'_, Project>,
+    path: PathBuf,
+) -> Result<Option<Vec<SessionEntry>>> {
+    let file = session_file(&app, &project, &path)?;
+    tauri::async_runtime::spawn_blocking(move || match fs::read(file) {
+        Ok(contents) => serde_json::from_slice(&contents).map(Some).map_err(error),
+        Err(cause) if cause.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(cause) => Err(error(cause)),
+    })
+    .await
+    .map_err(error)?
+}
+
+#[tauri::command]
+pub async fn save_project_session(
+    app: AppHandle,
+    project: State<'_, Project>,
+    path: PathBuf,
+    entries: Vec<SessionEntry>,
+) -> Result<()> {
+    let file = session_file(&app, &project, &path)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        fs::create_dir_all(file.parent().ok_or("Invalid session path.")?).map_err(error)?;
+        write_atomic(&file, &serde_json::to_vec(&entries).map_err(error)?, true)
+    })
+    .await
+    .map_err(error)?
 }
 
 #[tauri::command]
