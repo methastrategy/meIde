@@ -120,6 +120,20 @@ async function search(marker) {
   await page.getByRole('button', {name:/return 42|u32 \{ 42/}).first().waitFor();
 }
 
+async function runTask(task) {
+  await button(task).click();
+  const log = page.getByRole('log');
+  try {
+    const exit = log.getByText(/^Exit: /);
+    await exit.waitFor({timeout:90000});
+    assert.equal(await exit.innerText(),'Exit: 0');
+  } catch (error) {
+    console.log(task + ' output:', await log.innerText());
+    console.log(task + ' status:', await page.locator('#meide-status').innerText());
+    throw error;
+  }
+}
+
 async function acceptance(project, folder) {
   const recent = await fs.readFile(recentProjects, 'utf8').then(JSON.parse, error => {
     if (error.code !== 'ENOENT') throw error;
@@ -157,8 +171,7 @@ async function acceptance(project, folder) {
     const rust = await run('rust-analyzer.exe', ['--version'], {encoding:'utf8',timeout:20000});
     console.log('Rust analyzer in the desktop environment:', rust.stdout.trim());
     await button('Tasks').click();
-    await button('cargo check').click();
-    await page.getByText('Exit: 0', {exact:true}).waitFor({timeout:90000});
+    await runTask('cargo check');
     console.log('Rust cargo check passed before starting its language server');
   }
   const ready = page.getByText(project.language + ' language server ready.', {exact:true});
@@ -204,8 +217,7 @@ async function acceptance(project, folder) {
 
   await button('Tasks').click();
   for (const task of project.tasks) {
-    await button(task).click();
-    await page.getByText('Exit: 0', {exact:true}).waitFor({timeout:90000});
+    await runTask(task);
     console.log(project.name + ' ' + task + ' passed');
   }
   await button('Git').click();

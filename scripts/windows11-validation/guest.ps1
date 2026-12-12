@@ -72,11 +72,30 @@ try {
   $env:RUSTUP_HOME = "$job\rustup"
   Run-Native "$job\rustup-init.exe" @('-y','--no-modify-path','--profile','minimal','--default-host','x86_64-pc-windows-gnu','--component','rust-analyzer','--component','rust-src')
   $env:Path = "$env:CARGO_HOME\bin;$env:Path"
-  $rustRoot = & rustc --print sysroot
-  $linker = Join-Path $rustRoot 'lib\rustlib\x86_64-pc-windows-gnu\bin\self-contained'
-  $env:Path = "$linker;$env:Path"
-  if (Test-Path "$linker\x86_64-w64-mingw32-gcc.exe") {
-    $env:CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER = "$linker\x86_64-w64-mingw32-gcc.exe"
+  $probe = Join-Path $job 'rust-link-probe'
+  New-Item -ItemType Directory -Force -Path (Join-Path $probe 'src') | Out-Null
+  Set-Content -LiteralPath (Join-Path $probe 'Cargo.toml') -Encoding ascii -Value @('[package]','name = "link_probe"','version = "0.1.0"','edition = "2024"')
+  Set-Content -LiteralPath (Join-Path $probe 'src\main.rs') -Encoding ascii -Value 'fn main() { println!("LINK_PROBE_OK"); }'
+  $manifest = Join-Path $probe 'Cargo.toml'
+  & cargo.exe run --manifest-path $manifest
+  if ($LASTEXITCODE -ne 0) {
+    $llvmToolchain = 'stable-x86_64-pc-windows-gnullvm'
+    Run-Native 'rustup.exe' @('toolchain','install',$llvmToolchain,'--profile','minimal','--component','rust-mingw','--component','rust-src')
+    $env:RUSTUP_TOOLCHAIN = $llvmToolchain
+    $rustRoot = & rustc --print sysroot
+    $env:CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER = Join-Path $rustRoot 'lib\rustlib\x86_64-pc-windows-gnullvm\bin\rust-lld.exe'
+    & cargo.exe run --manifest-path $manifest
+    if ($LASTEXITCODE -ne 0) {
+      Fetch 'https://github.com/mstorsjo/llvm-mingw/releases/download/20261202/llvm-mingw-20261202-ucrt-x86_64.zip' 'llvm-mingw.zip'
+      if ((Get-FileHash -LiteralPath 'llvm-mingw.zip').Hash.ToLowerInvariant() -ne '89853ceeae5863c9e69b13576d0da910b586aff5b250a3a4c2951cd71b497158') {
+        throw 'The LLVM MinGW checksum does not match its published release.'
+      }
+      Expand-Archive -LiteralPath 'llvm-mingw.zip' -DestinationPath 'llvm-mingw'
+      $clang = Get-ChildItem -LiteralPath 'llvm-mingw' -Recurse -Filter 'x86_64-w64-mingw32-clang.exe' | Select-Object -First 1
+      if (-not $clang) { throw 'LLVM MinGW compiler is missing.' }
+      $env:CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER = $clang.FullName
+      Run-Native 'cargo.exe' @('run','--manifest-path',$manifest)
+    }
   }
   Fetch 'https://github.com/rust-lang/rust-analyzer/releases/download/2026-12-07/rust-analyzer-x86_64-pc-windows-msvc.zip' 'rust-analyzer.zip'
   if ((Get-FileHash -LiteralPath 'rust-analyzer.zip').Hash.ToLowerInvariant() -ne 'd64c934956b50792f121edc8286c1995c8d54ab127de6c061b6e5ded99a18fe5') {
@@ -109,7 +128,8 @@ try {
     Path = $env:Path
     CARGO_HOME = $env:CARGO_HOME
     RUSTUP_HOME = $env:RUSTUP_HOME
-    CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER = $env:CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER
+    RUSTUP_TOOLCHAIN = $env:RUSTUP_TOOLCHAIN
+    CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER = $env:CARGO_TARGET_X86_64_PC_WINDOWS_GNULLVM_LINKER
   } | ConvertTo-Json | Set-Content -LiteralPath $toolEnv -Encoding ascii
   $node = (Get-Command node.exe).Source
   Run-Native $gsudo.FullName @('--integrity','Medium',$node,(Join-Path $job 'acceptance.mjs'),"$install\meide.exe",$fixture,$toolEnv)
