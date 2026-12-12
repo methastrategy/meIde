@@ -18,15 +18,34 @@ Start-Transcript -Path $log
 try {
   Set-Location $job
   $os = Get-CimInstance Win32_OperatingSystem
-  $os | Select-Object Caption, BuildNumber, OSArchitecture | ConvertTo-Json
+  $version = $os | Select-Object Caption, BuildNumber, OSArchitecture | ConvertTo-Json
+  Write-Host $version
   if ($os.Caption -notlike '*Windows 11*' -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -or $os.ProductType -ne 1) { throw 'Expected Windows 11 x64 client.' }
-  $installer = Join-Path $PSScriptRoot 'meide-setup.exe'
-  $expected = (Get-Content (Join-Path $PSScriptRoot 'meide-setup.exe.sha256')).Split(' ')[0]
+  $ready = $false
+  for ($attempt = 0; $attempt -lt 35 -and -not $ready; $attempt++) {
+    try {
+      Set-Content -LiteralPath (Join-Path $share 'windows-ready.json') -Value $version -Encoding ascii -ErrorAction Stop
+      $ready = $true
+    } catch {
+      Start-Sleep -Seconds 3
+    }
+  }
+  if (-not $ready) { throw 'The Windows guest could not write to its shared evidence directory.' }
+  $inputFolder = Join-Path $share 'input'
+  $available = Join-Path $inputFolder 'ready'
+  for ($attempt = 0; $attempt -lt 160 -and -not (Test-Path -LiteralPath $available); $attempt++) {
+    Start-Sleep -Seconds 5
+  }
+  if (-not (Test-Path -LiteralPath $available)) { throw 'The host did not deliver the CI artifact.' }
+  $installer = Join-Path $job 'meide-setup.exe'
+  Copy-Item -LiteralPath (Join-Path $inputFolder 'meide-setup.exe') -Destination $installer
+  $expected = (Get-Content (Join-Path $inputFolder 'meide-setup.exe.sha256')).Split(' ')[0]
   if ((Get-FileHash -LiteralPath $installer).Hash.ToLowerInvariant() -ne $expected) { throw 'Installer checksum mismatch.' }
   $install = Join-Path $job 'app'
   $setup = Start-Process -FilePath $installer -ArgumentList "/S /currentuser /D=$install" -Wait -PassThru -WindowStyle Hidden
   if ($setup.ExitCode -ne 0 -or -not (Test-Path "$install\meide.exe")) { throw 'The clean NSIS install failed.' }
   Run-Native "$install\bin\rg.exe" @('--version')
+  Copy-Item -LiteralPath $log -Destination (Join-Path $share 'test.log') -Force
 
   Fetch 'https://nodejs.org/dist/v24.13.0/node-v24.13.0-win-x64.zip' 'node.zip'
   Expand-Archive -LiteralPath 'node.zip' -DestinationPath 'tools'

@@ -5,49 +5,67 @@ on:
 permissions:
   actions: read
   contents: read
+env:
+  WINDOWS_BUILD_RUN: '48982536421'
+  VM_DIR: /mnt/meide-validation
 jobs:
   windows-eleven:
     runs-on: ubuntu-24.04
-    timeout-minutes: 42
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Check guest runtime
+      - name: Boot Windows 11 Enterprise evaluation x64
         run: |
           test -c /dev/kvm
           test -c /dev/net/tun
           df -h / /mnt
           test "$(df -Pm /mnt | awk 'NR==2 {print $4}')" -ge 35000
-      - uses: actions/download-artifact@v4
-        with:
-          name: meide-windows
-          run-id: 48951907621
-          github-token: ${{ github.token }}
-          path: installer
-      - name: Run tests in Windows 11 Enterprise evaluation x64
-        run: |
-          (cd installer && sha256sum -c ./*.sha256)
-          sudo install -d -o "$(id -u)" -g "$(id -g)" /mnt/meide-validation/{storage,results,oem}
-          chmod 0750 /mnt/meide-validation/results
-          cp -r scripts/windows11-validation/. /mnt/meide-validation/oem/
-          cp installer/*-setup.exe /mnt/meide-validation/oem/meide-setup.exe
-          cp installer/*.sha256 /mnt/meide-validation/oem/meide-setup.exe.sha256
+          sudo install -d -o "$(id -u)" -g "$(id -g)" "$VM_DIR"/{storage,results,oem}
+          mkdir -p "$VM_DIR/results/input"
+          cp -r scripts/windows11-validation/. "$VM_DIR/oem/"
           docker run --detach --name meide-win11 \
             --device=/dev/kvm --device=/dev/net/tun --cap-add NET_ADMIN \
             -e VERSION=11e -e CPU_CORES=4 -e RAM_SIZE=8G -e DISK_SIZE=64G \
-            -v /mnt/meide-validation/storage:/storage \
-            -v /mnt/meide-validation/oem:/oem \
-            -v /mnt/meide-validation/results:/shared \
+            -v "$VM_DIR/storage:/storage" \
+            -v "$VM_DIR/oem:/oem" \
+            -v "$VM_DIR/results:/shared" \
             ghcr.io/dockur/windows@sha256:59f8bed19cfd49cf1701debe34f9df6311e61a4e2ae68aa9f41206e2184e31cc
-          for attempt in $(seq 1 105); do
-            if [ -f /mnt/meide-validation/results/result.txt ]; then
-              cat /mnt/meide-validation/results/test.log
-              grep -q '^PASS' /mnt/meide-validation/results/result.txt
-              exit
+          for attempt in $(seq 1 65); do
+            if [ -f "$VM_DIR/results/windows-ready.json" ]; then
+              cat "$VM_DIR/results/windows-ready.json"
+              exit 0
             fi
             if [ "$(docker inspect -f '{{.State.Running}}' meide-win11)" != 'true' ]; then
               exit 1
+            fi
+            if [ $((attempt % 5)) -eq 0 ]; then
+              docker logs --tail 12 meide-win11 2>&1
+            fi
+            sleep 20
+          done
+          exit 1
+      - name: Verify CI installer and send it to the guest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run watch "$WINDOWS_BUILD_RUN" --repo "$GITHUB_REPOSITORY" --exit-status --interval 15
+          gh run download "$WINDOWS_BUILD_RUN" --repo "$GITHUB_REPOSITORY" --name meide-windows --dir installer
+          (cd installer && sha256sum -c ./*.sha256)
+          cp installer/*-setup.exe "$VM_DIR/results/input/meide-setup.exe"
+          cp installer/*.sha256 "$VM_DIR/results/input/meide-setup.exe.sha256"
+          touch "$VM_DIR/results/input/ready"
+      - name: Verify desktop workflows and data recovery
+        run: |
+          for attempt in $(seq 1 55); do
+            if [ -f "$VM_DIR/results/result.txt" ]; then
+              cat "$VM_DIR/results/test.log"
+              grep -q '^PASS' "$VM_DIR/results/result.txt"
+              exit
+            fi
+            if [ -f "$VM_DIR/results/test.log" ]; then
+              tail -n 8 "$VM_DIR/results/test.log"
             fi
             sleep 20
           done
@@ -57,9 +75,13 @@ jobs:
         run: |
           if docker inspect meide-win11 >/dev/null 2>&1; then
             docker logs --tail 120 meide-win11
+            docker inspect -f '{{json .State.Health}}' meide-win11
           fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: windows11-acceptance-evidence
-          path: /mnt/meide-validation/results
+          path: |
+            /mnt/meide-validation/results/windows-ready.json
+            /mnt/meide-validation/results/test.log
+            /mnt/meide-validation/results/result.txt

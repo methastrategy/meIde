@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { execFile, execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs/promises';
@@ -188,8 +189,15 @@ try {
   await button('Reload disk version').waitFor();
   assert.match(await fs.readFile(file,'utf8'),/external change/);
   assert.doesNotMatch(await fs.readFile(file,'utf8'),/recover this draft/);
-  await page.waitForFunction(() => Object.values(localStorage).some(value => value.includes('recover this draft')));
-  await delay(1200);
+  const project = await fs.realpath(path.join(root, 'Rust'));
+  const sessionId = createHash('sha256').update(project).digest('hex');
+  const stored = path.join(process.env.LOCALAPPDATA,'com.mecraft.meide','sessions',sessionId + '.json');
+  let draft = '';
+  for (let retry = 0; retry < 40 && !draft.includes('recover this draft'); retry++) {
+    draft = await fs.readFile(stored, 'utf8').catch(() => '');
+    if (!draft.includes('recover this draft')) await delay(50);
+  }
+  assert.match(draft,/recover this draft/);
   await shutdown(true);
   await launch();
   await editor().getByText('recover this draft', {exact:false}).waitFor();
