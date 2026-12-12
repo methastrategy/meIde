@@ -1,61 +1,60 @@
-<p align="center">
-  <img src="./.github/assets/banner.webp" alt="meIDE AI Banner" width="100%" />
-</p>
-<div align="center">
-  <img src="./.github/assets/icon.png" alt="meIDE AI Icon" width="84" height="84" />
-  <h1>meIDE AI</h1>
-  <p><strong>Private-First In-Device AI Code Editor & Terminal Workbench</strong></p>
-  <p>พื้นที่เขียนโค้ด AI IDE และเทอร์มินัลในเครื่อง 100% ไร้การส่งโค้ดออกนอกเครื่อง</p>
-  <p>
-    [![Status](https://img.shields.io/badge/Status-Active%20v1.0.4-10b981?style=for-the-badge)](https://mecrafts.vercel.app/meide/)
-    <a href="https://mecrafts.vercel.app/meide/"><img src="https://img.shields.io/badge/Web%20Studio-Open%20App-6366f1?style=for-the-badge&logo=vercel&logoColor=white" alt="Web Studio" /></a>
-    <a href="https://github.com/methastrategy/meCraft"><img src="https://img.shields.io/badge/Monorepo-methastrategy%2FmeCraft-0f172a?style=for-the-badge&logo=github" alt="Monorepo" /></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-eab308?style=for-the-badge" alt="MIT License" /></a>
-  </p>
-</div>
+# meIDE
 
-> **Active Production Studio:** Available on Web ([https://mecrafts.vercel.app/meide/](https://mecrafts.vercel.app/meide/)) and Windows (`meide.exe` via [meCraft Releases](https://github.com/methastrategy/meCraft/releases)).
+meIDE is a local code editor and project workspace for Windows.
 
----
+See the [Windows Preview blueprint](docs/BLUEPRINT.md) for the development order and release criteria.
 
-## 📌 Overview
+Open a folder to browse and edit its files immediately. Workspace Trust controls launching development tools. The tabbed editor supports syntax highlighting, undo, code folding, find and replace, a minimap, sticky Markdown headings, and a live Markdown preview.
 
-Built-in code editor with file explorer, split Markdown preview, terminal, and in-device AI Copilot.
+On Windows, **Project Tools** groups project search, PowerShell, tasks, Git, and toolchain checks. The app uses tools installed on your machine. File editing and local recovery work without those tools.
 
-ตัวแก้ไขโค้ดพร้อมตัวจัดการไฟล์ พรีวิว Markdown เทอร์มินัล และ AI Copilot ในเครื่อง
+## Shortcuts
 
-### ✨ Capabilities
+| Shortcut | Action |
+| --- | --- |
+| Ctrl+Shift+O | Open a project folder |
+| Ctrl+O | Open files |
+| Ctrl+P | Find a file by name or path |
+| Ctrl+Shift+P | Find a command or recent project |
+| Ctrl+Shift+F | Search project contents |
+| Ctrl+N | Create a file |
+| Ctrl+S | Save the current file |
+| Ctrl+Shift+S | Save As |
+| Ctrl+B | Toggle Explorer |
+| Ctrl+F | Find text in the editor |
+| F12 | Go to a definition using the configured language server |
 
-| English | ภาษาไทย |
-| :--- | :--- |
-| In-Browser & Desktop Code Workbench | พื้นที่เขียนโค้ดทั้งบนเว็บและเดสก์ท็อป |
-| Integrated Terminal & Markdown Split Preview | เทอร์มินัลและพรีวิว Markdown ในตัว |
-| 100% Client-Side File Handling | จัดการไฟล์ในเครื่อง 100% ไม่ส่งขึ้นคลาวด์ |
+## Project setup
 
-- **Supported Formats:** `TS` · `JS` · `MD` · `JSON` · `RS` · `HTML` · `CSS`
-- **Privacy Standard:** 100% In-Device RAM Execution — zero cloud uploads, zero telemetry.
-- **Repository Mirror:** [`methastrategy/meIde`](https://github.com/methastrategy/meIde) (synced from [`methastrategy/meCraft`](https://github.com/methastrategy/meCraft/tree/main/apps/meide))
+| Language | Set up once | In meIDE |
+| --- | --- | --- |
+| TypeScript | Install Node.js with npm and add both to PATH. Install `typescript` and `typescript-language-server` globally. | Open a folder with `package.json`. The Tasks tab lists npm scripts. |
+| Python | Install Python or create a project `.venv`. In that environment run `python -m pip install "python-lsp-server[pyflakes]" pytest`. | Choose an interpreter in **Toolchain** or use the detected `.venv`. Open a Python file and choose **Run Python file** or **pytest** under Tasks. |
+| Rust | Install Rust with rustup. Add `rust-analyzer` and `rust-src` to the active toolchain. | Open a Cargo project. Choose **cargo run**, **cargo check**, or **cargo test** under Tasks. |
 
----
+Use **Start Language Services** from the command palette on an open source file. Install Git for Windows and add it to PATH to use the Git tab.
 
-## 🛠️ Build & Development
+The Windows app opens UTF-8 text files and writes edits back to the original path. Saving a new file opens the Windows Save dialog.
 
-This studio shares workspace packages (`@mecraft/core-bridge`, `@mecraft/ui-tokens`, `@mecraft/studio-shell`) from the main **meCraft** monorepo. To install dependencies and run locally, clone the monorepo:
+## Develop and build
 
-```bash
-git clone https://github.com/methastrategy/meCraft.git
-cd meCraft
-npm install
+Run these commands from this repository. Desktop builds use the Rust MSVC toolchain, Microsoft C++ Build Tools, and WebView2.
 
-# Run Web Dev Server
-npm run dev --workspace=@mecraft/meide
-
-# Typecheck
-npm run typecheck --workspace=@mecraft/meide
+```powershell
+npm ci
+npm test
+npm run dev
 ```
 
----
+To run the desktop app during development or create a Windows setup executable:
 
-## 📄 License
+```powershell
+npm run desktop:dev
+npm run desktop:build -- --bundles nsis
+```
 
-Licensed under the **[MIT License](LICENSE)** — Copyright (c) 2026 Metha / methastrategy.
+The installer is created in `src-tauri/target/release/bundle/nsis/`.
+
+## License
+
+[MIT](LICENSE) © Metha / methastrategy

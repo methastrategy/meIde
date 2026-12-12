@@ -7,14 +7,14 @@
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5176",
     "beforeDevCommand": "npm run dev",
-    "beforeBuildCommand": "npm run build"
+    "beforeBuildCommand": "npm run desktop:prepare && npm run build"
   },
   "app": {
     "windows": [
       {
-        "title": "meIDE — Private-First AI IDE & Code Copilot",
-        "width": 1400,
-        "height": 900,
+        "title": "meIDE",
+        "width": 1280,
+        "height": 820,
         "minWidth": 900,
         "minHeight": 600,
         "resizable": true,
@@ -30,6 +30,7 @@
   },
   "bundle": {
     "active": true,
+    "resources": { "resources/ripgrep/": "bin/" },
     "targets": "all",
     "icon": [
       "icons/32x32.png",

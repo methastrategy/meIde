@@ -1,4 +1,18 @@
 import './styles.css';
+import './workbench.css';
+import { invoke, isTauri } from '@tauri-apps/api/core';
+import { basename } from '@tauri-apps/api/path';
+import { getCurrentWindow } from '@tauri-apps/api/window';
+import { confirm as confirmDialog, open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog';
+import { EditorState } from '@codemirror/state';
+import { createEditorState, EditorView } from './code-editor';
+import { drawMinimap, goToMinimapPosition, updateMarkdownHeading } from './editor-navigation';
+import { openSearchPanel } from '@codemirror/search';
+import type { CompletionContext } from '@codemirror/autocomplete';
+import { redo, undo } from '@codemirror/commands';
+import { decodeWorkspaceText, listWorkspace, readWorkspaceText } from './workspace';
+import { ProjectTools } from './project-tools';
+import { LanguageServices } from './language-services';
 import {
   formatBytes,
   getAuthSession,
@@ -12,6 +26,29 @@ import {
   type SoftwareUpdateInfo,
 } from '@mecraft/core-bridge';
 
+const iconPaths = {
+  explorer: '<rect x="8" y="3" width="11" height="14" rx="1"/><path d="M15 21H5V7"/>',
+  search: '<circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 5 5"/>',
+  console: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/>',
+  assistant: '<path d="M12 3c0 5 4 9 9 9-5 0-9 4-9 9 0-5-4-9-9-9 5 0 9-4 9-9Z"/>',
+  save: '<path d="M5 3h12l4 4v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M8 3v6h8V3M7 21v-7h10v7"/>',
+  folder: '<path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9H3Z"/>',
+  preview: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14"/>',
+  file: '<path d="M6 3h8l4 4v14H6V3Zm8 0v5h4"/>',
+};
+
+function icon(name: keyof typeof iconPaths): string {
+  return `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${iconPaths[name]}</svg>`;
+}
+
+function fileGlyph(language: string): string {
+  const labels: Record<string, string> = {
+    typescript: 'TS', javascript: 'JS', markdown: 'MD', json: '{}',
+    html: '&lt;&gt;', css: '#', rust: 'RS', python: 'PY', sql: 'DB',
+  };
+  return `<span class="ide-file-glyph glyph-${escapeHtml(language)}" aria-hidden="true">${labels[language] ?? icon('file')}</span>`;
+}
+
 export interface IdeFile {
   id: string;
   name: string;
@@ -20,6 +57,11 @@ export interface IdeFile {
   content: string;
   isDirty?: boolean;
   fileHandle?: any;
+  relativePath?: string;
+  diskPath?: string;
+  sourceFile?: File;
+  needsLoading?: boolean;
+  baseContent?: string;
 }
 
 export interface IdeChatMessage {
@@ -43,9 +85,13 @@ export function getFileLanguage(fileName: string): string {
   switch (ext) {
     case 'ts':
     case 'tsx':
+    case 'mts':
+    case 'cts':
       return 'typescript';
     case 'js':
     case 'jsx':
+    case 'mjs':
+    case 'cjs':
       return 'javascript';
     case 'md':
       return 'markdown';
@@ -244,35 +290,24 @@ export function renderMarkdownHtml(md: string): string {
   return sanitizeRenderedHtml(html);
 }
 
-const DEFAULT_WELCOME_MD = `# 💻 meIDE — Private-First AI IDE & Code Copilot
+const DEFAULT_WELCOME_MD = `# Welcome to meIDE
 
-Welcome to **meIDE**, the dedicated next-gen AI Integrated Development Environment built for speed, privacy, and distraction-free development.
+Open a project folder to browse its files, or start with the TypeScript scratchpad.
 
-> **100% In-Device Memory Execution Invariant:**  
-> Every line of code, document buffer, and AI interaction executes strictly within your machine's RAM. Zero cloud uploads, zero telemetry, zero prompt-leaking.
-
----
-
-## ⚡ Core Capabilities
-
-- **📁 Real Folder & File System Access:** Open real disk directories via \`Ctrl+K Ctrl+O\` or \`window.showDirectoryPicker()\`.
-- **📑 Multi-Tab Code Surface:** Tabbed editing with dirty indicators (\`●\`), gutter line numbers, and \`Ctrl+S\` instant saving.
-- **📐 Mathematical KaTeX & Markdown:** Real-time split preview for equations:
-  $$\\int_{-\\infty}^{\\infty} e^{-x^2} dx = \\sqrt{\\pi}$$
-- **💻 Integrated Terminal CLI:** Type \`help\`, \`stats\`, \`version\`, or \`ls\` in the bottom terminal.
-- **🛡️ In-Device RAM Copilot:** Offline AI assistance for code explanation, refactoring, security audits, and summarization.
-
----
-
-## ⌨️ Keyboard Shortcuts
+## Shortcuts
 
 | Shortcut | Action |
-| :--- | :--- |
-| \`Ctrl + S\` | Save Active File to Disk |
-| \`Ctrl + O\` | Open File from Machine |
-| \`Ctrl + K Ctrl + O\` | Open Entire Workspace Folder |
-| \`Ctrl + N\` | Create New In-Memory File |
-| \`Ctrl + B\` | Toggle Explorer Pane |
+| --- | --- |
+| Ctrl+Shift+O | Open a project folder |
+| Ctrl+O | Open files |
+| Ctrl+P | Find a file by name or path |
+| Ctrl+N | Create a file |
+| Ctrl+S | Save the current file |
+| Ctrl+B | Toggle Explorer |
+| Ctrl+F | Find text in the editor |
+
+Use the split-view button on a Markdown tab to open its live preview.
+Use **Project Tools** in the Windows app to search, run tasks, open PowerShell, and review Git changes.
 `;
 
 export class MeIDEApp {
@@ -282,8 +317,8 @@ export class MeIDEApp {
   // Workspace Files State
   public openedFolderName: string = 'workspace';
   public openedFolderHandle: any = null;
-  public activeIdeFileId: string = 'welcome-md';
-  public openIdeFileIds: string[] = ['welcome-md', 'scratchpad-ts', 'settings-json'];
+  public activeIdeFileId: string = 'scratchpad-ts';
+  public openIdeFileIds: string[] = ['scratchpad-ts', 'welcome-md'];
   public ideFiles: IdeFile[] = [
     {
       id: 'welcome-md',
@@ -298,7 +333,27 @@ export class MeIDEApp {
       name: 'scratchpad.ts',
       path: '/workspace/scratchpad.ts',
       language: 'typescript',
-      content: `// ⚡ meIDE TypeScript Scratchpad\n// 100% In-Device RAM Execution\n\ninterface SystemMetrics {\n  memoryUsage: string;\n  status: 'optimal' | 'busy';\n  inDeviceOnly: boolean;\n}\n\nexport function auditSystem(): SystemMetrics {\n  return {\n    memoryUsage: '34.2 MB',\n    status: 'optimal',\n    inDeviceOnly: true,\n  };\n}\n\nconsole.log('meIDE Ready:', auditSystem());\n`,
+      content: `// TypeScript scratchpad
+
+type Workspace = {
+  name: string;
+  files: string[];
+};
+
+export function describeWorkspace(workspace: Workspace) {
+  return {
+    title: workspace.name,
+    fileCount: workspace.files.length,
+  };
+}
+
+const workspace: Workspace = {
+  name: 'Getting Started',
+  files: ['scratchpad.ts', 'welcome.md'],
+};
+
+console.log(describeWorkspace(workspace));
+`,
       isDirty: false,
     },
     {
@@ -320,16 +375,38 @@ export class MeIDEApp {
   ];
 
   // Editor Viewport & Tracking
-  public isSplitPreviewActive: boolean = true;
+  public isSplitPreviewActive: boolean = false;
   public isTerminalCollapsed: boolean = false;
   public ideEditorLine: number = 1;
   public ideEditorCol: number = 1;
+  private explorerVisible = true;
+  private showMinimap = true;
+  private showStickyHeading = true;
+  private folderOpen = false;
+  private browseOnly = false;
+  private navigationFrame = 0;
+  private folderChord = 0;
+  private projectTools?: ProjectTools;
+  private trusted = false;
+  private commandMode = false;
+  private scan?: AbortController;
+  private indexedPaths?: Set<string>;
+  private sessionTimeout?: ReturnType<typeof setTimeout>;
+  private readonly languages = new LanguageServices(message => this.setStatus(message), () => this.refreshDiagnostics());
+  private quickOpenVisible = false;
+  private workspaceBusy = false;
+  private status = 'Ready';
+  private editor: EditorView | null = null;
+  private editorFileId = '';
+  private editorStates = new Map<string, EditorState>();
+  private editorScrolls = new Map<string, { top: number; left: number }>();
+  private expandedFolders = new Set<string>();
+  private savingFiles = new Set<string>();
+  private openRequest = 0;
 
   // Terminal State
   public terminalHistory: string[] = [
-    'meIDE v1.0.0 (x64-windows) [100% In-Device Memory Execution]',
-    'Type "help" for a list of built-in commands or "stats" for live memory metrics.',
-    'Workspace: /workspace (Ready)',
+    'Type help to see the available workspace commands.',
   ];
   public terminalPrompt: string = 'meide>';
   public terminalInput: string = '';
@@ -339,7 +416,7 @@ export class MeIDEApp {
     {
       id: 'msg_init',
       sender: 'ai',
-      text: 'Hello! I am your In-Device AI Copilot running strictly in local RAM. How can I help with your code or documents today?',
+      text: 'Try explain or summarize for information about the current file.',
       time: 'Just now',
     },
   ];
@@ -375,26 +452,53 @@ export class MeIDEApp {
     });
     this.initGlobalShortcuts();
 
-    const isTest = typeof process !== 'undefined' && Boolean(process.env?.VITEST || process.env?.NODE_ENV === 'test');
-    const hasSkip = typeof window !== 'undefined' && Boolean(window.location && window.location.search && window.location.search.includes('skipSteam'));
-    if (!isTest && !hasSkip) {
-      this.runSteamStartupUpdate();
-    }
   }
 
   public mount(rootEl: HTMLElement): void {
     this.rootEl = rootEl;
     this.render();
+    if (isTauri()) {
+      if (localStorage.getItem('meide.resume') === '1') {
+        void invoke<string[]>('recent_projects').then(paths => {
+          if (paths.length && !this.folderOpen) return this.openRecent(0);
+        }).catch(error => this.reportError('Could not restore the previous project', error));
+      }
+      const desktopWindow = getCurrentWindow();
+      let prompting = false;
+      void desktopWindow.onCloseRequested(async event => {
+        this.storeSession();
+        if (prompting) {
+          event.preventDefault();
+          return;
+        }
+        if (!this.ideFiles.some(file => file.isDirty)) return;
+        prompting = true;
+        try {
+          if (!await confirmDialog('Discard unsaved changes and close meIDE?', { title: 'meIDE', kind: 'warning' })) event.preventDefault();
+        } catch (error) {
+          event.preventDefault();
+          this.reportError('Could not close the window', error);
+        } finally {
+          prompting = false;
+        }
+      }).catch(error => this.reportError('Could not register the close handler', error));
+    }
   }
 
   private initGlobalShortcuts(): void {
     if (typeof window === 'undefined') return;
 
+    if (!isTauri()) {
+      window.addEventListener('beforeunload', (event: BeforeUnloadEvent) => {
+        if (this.ideFiles.some(file => file.isDirty)) event.preventDefault();
+      });
+    }
+
     window.addEventListener('keydown', (e: KeyboardEvent) => {
       // Ctrl+S: Save
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        this.handleSaveActiveFile();
+        void this.handleSaveActiveFile(e.shiftKey);
         return;
       }
 
@@ -405,13 +509,39 @@ export class MeIDEApp {
         return;
       }
 
-      // Ctrl+O: Open file
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'o') {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        const input = document.getElementById('meide-file-input') as HTMLInputElement;
-        if (input) input.click();
+        this.folderChord = Date.now() + 1500;
         return;
       }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
+        e.preventDefault();
+        if (e.shiftKey || Date.now() < this.folderChord) void this.handleOpenFolderDialog();
+        else void this.handleOpenFileDialog();
+        this.folderChord = 0;
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        this.commandMode = e.shiftKey;
+        this.showQuickOpen(!this.quickOpenVisible);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        this.openProjectSearch();
+        return;
+      }
+      if (e.key === 'F12') {
+        e.preventDefault();
+        void this.navigateLanguage(false);
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        this.explorerVisible = !this.explorerVisible;
+        this.render();
+      }
+      if (e.key === 'Escape' && this.quickOpenVisible) this.showQuickOpen(false);
     });
 
     window.addEventListener('click', () => {
@@ -421,275 +551,239 @@ export class MeIDEApp {
     });
   }
 
+  private text(en: string, th: string): string {
+    return this.lang === 'th' ? th : en;
+  }
+
+  private renderFileRow(file: IdeFile, close = false, depth = 0): string {
+    return `
+      <div class="ide-file-item ${file.id === this.activeIdeFileId ? 'active' : ''}" style="--depth:${depth}">
+        <button class="ide-file-select" type="button" data-open-id="${escapeHtml(file.id)}" title="${escapeHtml(file.path)}">
+          ${fileGlyph(file.language)}<span class="ide-file-name">${escapeHtml(file.name)}</span>
+          <span class="ide-dirty-dot" data-dirty-id="${escapeHtml(file.id)}" ${file.isDirty ? '' : 'hidden'} aria-label="Unsaved changes">●</span>
+        </button>
+        ${close ? `<button type="button" class="ide-file-close" data-close-id="${escapeHtml(file.id)}" aria-label="Close ${escapeHtml(file.name)}">×</button>` : ''}
+      </div>`;
+  }
+
+  private renderTree(files: IdeFile[], parent = '', depth = 0): string {
+    const folders = new Map<string, IdeFile[]>();
+    const leafFiles: IdeFile[] = [];
+    for (const file of files) {
+      const path = (file.relativePath ?? file.name).slice(parent.length);
+      const slash = path.indexOf('/');
+      if (slash === -1) {
+        leafFiles.push(file);
+        continue;
+      }
+      const folder = path.slice(0, slash);
+      const siblings = folders.get(folder) ?? [];
+      siblings.push(file);
+      folders.set(folder, siblings);
+    }
+
+    return Array.from(folders.keys()).sort((a, b) => a.localeCompare(b)).map(folder => {
+      const path = parent + folder + '/';
+      const expanded = this.expandedFolders.has(path);
+      return `
+        <button type="button" class="ide-tree-folder" style="--depth:${depth}" data-folder-path="${escapeHtml(path)}" aria-expanded="${expanded}">
+          <span class="ide-chevron ${expanded ? 'expanded' : ''}"></span>${icon('folder')}<span>${escapeHtml(folder)}</span>
+        </button>
+        ${expanded ? this.renderTree(folders.get(folder)!, path, depth + 1) : ''}`;
+    }).join('') + leafFiles.slice(0, 400).map(file => this.renderFileRow(file, false, depth)).join('') +
+      (leafFiles.length > 400 ? '<p class="ide-sidebar-empty">' + this.text('Use Quick Open to find more files.', 'ใช้ค้นหาไฟล์เพื่อเปิดไฟล์เพิ่มเติม') + '</p>' : '');
+  }
+
   public render(): void {
     if (!this.rootEl) return;
-    const isTh = this.lang === 'th';
-    const activeFile = this.ideFiles.find(f => f.id === this.activeIdeFileId) || this.ideFiles[0];
-    const openFiles = this.ideFiles.filter(f => this.openIdeFileIds.includes(f.id));
-    const linesCount = (activeFile?.content || '').split('\n').length;
-    const gutterLines = Array.from({ length: Math.max(linesCount, 1) }, (_, i) => i + 1);
+    const text = this.text.bind(this);
+    const activeFile = this.ideFiles.find(f => f.id === this.activeIdeFileId);
+    const openFiles = this.openIdeFileIds.map(id => this.ideFiles.find(file => file.id === id)).filter((file): file is IdeFile => Boolean(file));
+    const editorHadFocus = this.editor?.hasFocus;
+    const openEditorSection = this.rootEl.querySelector('.ide-open-editors')?.hasAttribute('open') ?? true;
+    const explorerScroll = this.rootEl.querySelector('#meide-workspace-files-list')?.scrollTop ?? 0;
+    if (this.editor && this.editorFileId !== activeFile?.id) {
+      if (this.ideFiles.some(file => file.id === this.editorFileId)) {
+        this.editorStates.set(this.editorFileId, this.editor.state);
+        this.editorScrolls.set(this.editorFileId, { top: this.editor.scrollDOM.scrollTop, left: this.editor.scrollDOM.scrollLeft });
+      }
+      this.editor.destroy();
+      this.editor = null;
+      this.editorFileId = '';
+    }
+    const breadcrumbs = activeFile ? (activeFile.relativePath ?? activeFile.name).split('/') : [];
+    const close = text('Close', 'ปิด');
+    const openFolder = text('Open Folder', 'เปิดโฟลเดอร์');
+    const openFile = text('Open File', 'เปิดไฟล์');
+    const newFile = text('New File', 'สร้างไฟล์');
+    const language = activeFile?.language === 'plaintext' ? 'Plain Text' : activeFile?.language;
+    const languageNames: Record<string, string> = { typescript: 'TypeScript', javascript: 'JavaScript', markdown: 'Markdown', json: 'JSON', html: 'HTML', css: 'CSS', rust: 'Rust', python: 'Python', sql: 'SQL' };
 
     this.rootEl.innerHTML = `
-    <div class="meide-app-shell">
-      <!-- Titlebar -->
-      <header class="meide-titlebar">
-        <div class="meide-titlebar-left">
-          <div class="meide-logo-badge">
-            <span class="meide-logo-icon">💻</span>
-            <span>meIDE</span>
-            <span class="meide-version-pill">v1.0.0</span>
+      <div class="meide-app-shell">
+        <header class="meide-titlebar">
+          <div class="meide-titlebar-left">
+            <div class="meide-logo-badge"><img src="./branding/meide-icon.png" alt=""><span>meIDE</span></div>
+            <nav class="ide-menubar" aria-label="Application">
+              <details class="ide-settings">
+                <summary>${text('File', 'ไฟล์')}</summary>
+                <div class="ide-settings-menu">
+                  <button type="button" id="meide-btn-new-file" ${this.browseOnly ? 'disabled' : ''}>${newFile}<kbd>Ctrl N</kbd></button>
+                  <button type="button" id="meide-btn-open-file">${openFile}<kbd>Ctrl O</kbd></button>
+                  <button type="button" id="meide-menu-folder">${openFolder}<kbd>Ctrl Shift O</kbd></button>
+                  <hr>
+                  <button type="button" id="meide-menu-save" ${!activeFile || this.browseOnly ? 'disabled' : ''}>${text('Save', 'บันทึก')}<kbd>Ctrl S</kbd></button>
+                  <button type="button" id="meide-menu-save-as" ${!activeFile || this.browseOnly ? 'disabled' : ''}>${text('Save As…', 'บันทึกเป็น…')}<kbd>Ctrl Shift S</kbd></button>
+                  <button type="button" id="meide-menu-close" ${!activeFile ? 'disabled' : ''}>${text('Close Editor', 'ปิดแท็บ')}</button>
+                </div>
+              </details>
+              <details class="ide-settings">
+                <summary>${text('Edit', 'แก้ไข')}</summary>
+                <div class="ide-settings-menu">
+                  <button type="button" id="meide-menu-undo" ${!activeFile || this.browseOnly ? 'disabled' : ''}>${text('Undo', 'เลิกทำ')}<kbd>Ctrl Z</kbd></button>
+                  <button type="button" id="meide-menu-redo" ${!activeFile || this.browseOnly ? 'disabled' : ''}>${text('Redo', 'ทำซ้ำ')}<kbd>Ctrl Shift Z</kbd></button>
+                  <button type="button" id="meide-menu-find" ${activeFile ? '' : 'disabled'}>${text('Find in File', 'ค้นหาในไฟล์')}<kbd>Ctrl F</kbd></button>
+                </div>
+              </details>
+              <details class="ide-settings">
+                <summary>${text('View', 'มุมมอง')}</summary>
+                <div class="ide-settings-menu">
+                  <button type="button" id="meide-menu-explorer" aria-pressed="${this.explorerVisible}">${text('Explorer', 'ตัวสำรวจไฟล์')}<kbd>Ctrl B</kbd></button>
+                  <button type="button" id="meide-menu-minimap" aria-pressed="${this.showMinimap}">${text('Minimap', 'แผนที่โค้ด')}</button>
+                  <button type="button" id="meide-menu-sticky" aria-pressed="${this.showStickyHeading}">${text('Sticky Markdown Headings', 'ตรึงหัวข้อ Markdown')}</button>
+                  <button type="button" id="meide-menu-console" aria-pressed="${!this.isTerminalCollapsed}">${text('Project Tools', 'เครื่องมือโปรเจกต์')}</button>
+                </div>
+              </details>
+            </nav>
+          </div>
+          <button type="button" id="meide-quick-open" class="ide-command-button" title="${text('Quick Open', 'ค้นหาไฟล์')} (Ctrl+P)">
+            ${icon('search')}<span>${escapeHtml(this.openedFolderName === 'workspace' && !this.openedFolderHandle ? text('Find a file', 'ค้นหาไฟล์') : this.openedFolderName)}</span><kbd>Ctrl P</kbd>
+          </button>
+          <div class="meide-titlebar-right">
+            <button type="button" class="meide-header-btn" id="meide-btn-open-folder" ${this.workspaceBusy ? 'disabled' : ''}>${icon('folder')}<span>${openFolder}</span></button>
+            <details class="ide-settings ide-settings-end">
+              <summary aria-label="${text('More actions', 'คำสั่งเพิ่มเติม')}">···</summary>
+              <div class="ide-settings-menu">
+                <button type="button" id="meide-btn-lang">${this.lang === 'th' ? 'English' : 'ภาษาไทย'}</button>
+                <button type="button" id="meide-btn-auth">${text('meCraft Account', 'บัญชี meCraft')}</button>
+              </div>
+            </details>
+            <input type="file" id="meide-folder-input" webkitdirectory directory hidden />
+            <input type="file" id="meide-file-input" multiple hidden />
+          </div>
+        </header>
+
+        ${this.folderOpen && this.browseOnly ? `
+          <div class="ide-workspace-strip">
+            <div><strong>${text('Browse only', 'โหมดอ่าน')}</strong><span>${text('Editing is paused for this folder.', 'พักการแก้ไขไฟล์ในโฟลเดอร์นี้')}</span></div>
+            <button type="button" id="meide-enable-edit">${text('Enable Editing', 'เปิดการแก้ไข')}</button>
+          </div>` : ''}
+        <div class="meide-body">
+          <aside class="meide-activity-bar" aria-label="Activity Bar">
+            <button type="button" class="meide-act-btn ${this.explorerVisible ? 'active' : ''}" id="meide-act-explorer" aria-pressed="${this.explorerVisible}" title="Explorer (Ctrl+B)" aria-label="Explorer">${icon('explorer')}</button>
+            <button type="button" class="meide-act-btn" id="meide-act-search" title="Quick Open (Ctrl+P)" aria-label="Quick Open">${icon('search')}</button>
+            <button type="button" class="meide-act-btn ${!this.isTerminalCollapsed ? 'active' : ''}" id="meide-act-term" aria-pressed="${!this.isTerminalCollapsed}" title="Console" aria-label="Console">${icon('console')}</button>
+          </aside>
+          <div class="ide-main-shell">
+            <aside class="ide-explorer-pane" ${this.explorerVisible ? '' : 'hidden'} aria-label="Explorer">
+              <div class="ide-pane-header">
+                <span class="ide-pane-title">${text('Explorer', 'ตัวสำรวจไฟล์')}</span>
+                <button type="button" id="meide-explorer-new" class="ide-icon-btn" ${this.browseOnly ? 'disabled' : ''} title="${newFile}" aria-label="${newFile}">+</button>
+              </div>
+              <details class="ide-section ide-open-editors" ${openEditorSection ? 'open' : ''}>
+                <summary class="ide-section-header"><span class="ide-chevron"></span>${text('Open Editors', 'ไฟล์ที่เปิดอยู่')}</summary>
+                <div class="ide-section-content" id="meide-open-editors-list">${openFiles.map(file => this.renderFileRow(file, true)).join('')}</div>
+              </details>
+              <div class="ide-section ide-project">
+                <div class="ide-section-header"><span class="ide-chevron expanded"></span><span class="ide-pane-folder-title" title="${escapeHtml(this.openedFolderName)}">${escapeHtml(this.openedFolderName)}</span></div>
+                <div class="ide-section-content" id="meide-workspace-files-list">
+                  ${this.ideFiles.length ? this.renderTree(this.ideFiles) : `<p class="ide-sidebar-empty">${text('This folder is empty.', 'โฟลเดอร์นี้ว่าง')}</p>`}
+                </div>
+              </div>
+              <button type="button" class="ide-drop-target" id="meide-dropzone">${icon('folder')}${isTauri() ? openFile : text('Drop or open files', 'ลากหรือเปิดไฟล์')}</button>
+            </aside>
+
+            <main class="ide-editor-container">
+              <div class="ide-tab-bar">
+                <div class="ide-tabs-list">
+                  ${openFiles.map(file => `
+                    <div class="ide-tab ${file.id === activeFile?.id ? 'active' : ''}">
+                      <button type="button" class="ide-tab-select" data-open-id="${escapeHtml(file.id)}" ${file.id === activeFile?.id ? 'aria-current="true"' : ''} title="${escapeHtml(file.path)}">
+                        ${fileGlyph(file.language)}<span>${escapeHtml(file.name)}</span>
+                        <span class="ide-dirty-dot" data-dirty-id="${escapeHtml(file.id)}" ${file.isDirty ? '' : 'hidden'} aria-label="Unsaved changes">●</span>
+                      </button>
+                      <button type="button" class="ide-tab-close" data-close-id="${escapeHtml(file.id)}" aria-label="${close} ${escapeHtml(file.name)}">×</button>
+                    </div>`).join('')}
+                </div>
+                <div class="ide-tab-actions">
+                  ${activeFile?.language === 'markdown' ? `<button type="button" class="ide-tool-btn ${this.isSplitPreviewActive ? 'active' : ''}" id="meide-btn-preview" title="Markdown Preview" aria-label="Markdown Preview" aria-pressed="${this.isSplitPreviewActive}">${icon('preview')}</button>` : ''}
+                  ${activeFile ? `<button type="button" class="ide-tool-btn" id="meide-btn-save-file" ${this.browseOnly ? 'disabled' : ''} title="${text('Save', 'บันทึก')} (Ctrl+S)" aria-label="${text('Save', 'บันทึก')}">${icon('save')}</button>` : ''}
+                </div>
+              </div>
+              ${activeFile ? `
+                <nav class="ide-breadcrumbs" aria-label="File path">
+                  <span>${escapeHtml(this.openedFolderName)}</span>${breadcrumbs.map((part, index) => `<span class="ide-chevron"></span><span ${index === breadcrumbs.length - 1 ? 'class="ide-bc-active"' : ''}>${escapeHtml(part)}</span>`).join('')}
+                </nav>` : ''}
+              <div class="ide-stage">
+                ${activeFile ? `
+                  <div class="ide-code-column">
+                    ${activeFile.language === 'markdown' && this.showStickyHeading ? '<button class="ide-sticky-heading" id="meide-sticky-heading" hidden></button>' : ''}
+                    <div class="ide-editor-wrapper" id="meide-editor-host"></div>
+                  </div>
+                  ${this.showMinimap ? `<button id="meide-minimap" type="button" class="ide-minimap" title="Document minimap" aria-label="Document minimap"><canvas aria-hidden="true"></canvas></button>` : ''}` : `
+                  <div class="ide-empty-editor">
+                    <img src="./branding/meide-icon.png" alt="">
+                    <h1>meIDE</h1>
+                    <button type="button" id="meide-empty-open">${openFile}<kbd>Ctrl O</kbd></button>
+                    <button type="button" id="meide-empty-new" ${this.browseOnly ? 'disabled' : ''}>${newFile}<kbd>Ctrl N</kbd></button>
+                  </div>`}
+                ${activeFile?.language === 'markdown' && this.isSplitPreviewActive ? `<article class="ide-markdown-preview" id="meide-markdown-preview">${renderMarkdownHtml(activeFile.content)}</article>` : ''}
+              </div>
+              <section class="ide-bottom-panel" id="meide-bottom-panel" ${this.isTerminalCollapsed ? 'hidden' : ''} aria-label="Project Tools">
+                <div class="ide-panel-header">
+                  <span class="ide-panel-tab active">${text('Project Tools', 'เครื่องมือโปรเจกต์')}</span>
+                  <div class="ide-panel-controls">
+                    <button type="button" class="ide-icon-btn" id="meide-btn-close-term" aria-label="${close}">×</button>
+                  </div>
+                </div>
+                <div id="meide-project-host"></div>
+              </section>
+            </main>
           </div>
         </div>
-
-        <div class="meide-titlebar-center">
-          <span>📁 ${escapeHtml(this.openedFolderName)}</span>
-          <span>/</span>
-          <span>${activeFile ? escapeHtml(activeFile.name) : 'Untitled'}</span>
-          ${activeFile?.isDirty ? '<span style="color:#d4af37;">●</span>' : ''}
-        </div>
-
-        <div class="meide-titlebar-right">
-          <button type="button" class="meide-header-btn" id="meide-btn-update" title="${isTh ? 'ตรวจสอบอัปเดตแบบ Steam' : 'Check for Updates (Steam Mode)'}">
-            <span>⚡ Update</span>
-          </button>
-          <button type="button" class="meide-header-btn meide-auth-pill" id="meide-btn-auth" title="${this.currentSession ? this.currentSession.user.email : 'Sign in with Google'}">
-            <span>${this.currentSession ? '👤 ' + (this.currentSession.user.fullName || this.currentSession.user.email.split('@')[0]) : '🔑 ' + (isTh ? 'เข้าสู่ระบบ Google' : 'Sign in with Google')}</span>
-          </button>
-          <button type="button" class="meide-header-btn" id="meide-btn-hub" title="${isTh ? 'กลับไปยัง meCraft Hub รวมโปรแกรม' : 'Back to meCraft Suite Hub'}">
-            <span>🏰 meCraft Hub</span>
-          </button>
-          <button type="button" class="meide-header-btn" id="meide-btn-lang">
-            <span>${isTh ? 'EN' : 'TH ภาษาไทย'}</span>
-          </button>
-        </div>
-      </header>
-
-      <!-- Main Body -->
-      <div class="meide-body">
-        <!-- Activity Bar -->
-        <aside class="meide-activity-bar" aria-label="Activity Bar">
-          <button type="button" class="meide-act-btn active" title="${isTh ? 'แถบสำรวจไฟล์ (Explorer)' : 'Explorer (Ctrl+Shift+E)'}">
-            <span>📁</span>
-          </button>
-          <button type="button" class="meide-act-btn" id="meide-act-term" title="${isTh ? 'สลับหน้าต่าง Terminal' : 'Toggle Terminal'}">
-            <span>📟</span>
-          </button>
-          <button type="button" class="meide-act-btn" id="meide-act-copilot" title="${isTh ? 'In-Device AI Copilot' : 'In-Device AI Copilot'}">
-            <span>🤖</span>
-          </button>
-          <div class="meide-act-spacer"></div>
-          <button type="button" class="meide-act-btn" id="meide-act-save" title="${isTh ? 'บันทึกไฟล์ (Ctrl+S)' : 'Save File (Ctrl+S)'}">
-            <span>💾</span>
-          </button>
-        </aside>
-
-        <!-- Main Shell: Explorer + Editor + Terminal + AI Copilot -->
-        <div class="ide-main-shell">
-          <!-- 1. Left Explorer Pane -->
-          <aside class="ide-explorer-pane" aria-label="Explorer">
-            <div class="ide-pane-header">
-              <span class="ide-pane-title">${isTh ? 'โครงสร้างไฟล์' : 'Explorer'}</span>
-              <div class="ide-pane-actions">
-                <button type="button" class="ide-icon-btn" id="meide-btn-new-file" title="${isTh ? 'สร้างไฟล์ใหม่' : 'New File (Ctrl+N)'}">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                </button>
-                <button type="button" class="ide-icon-btn" id="meide-btn-open-file" title="${isTh ? 'เปิดไฟล์จากเครื่อง' : 'Open File (Ctrl+O)'}">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-                </button>
-                <button type="button" class="ide-icon-btn" id="meide-btn-open-folder" title="${isTh ? 'เปิดโฟลเดอร์จากเครื่อง (Ctrl+K Ctrl+O)' : 'Open Folder (Ctrl+K Ctrl+O)'}">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
-                </button>
-                <input type="file" id="meide-folder-input" webkitdirectory directory style="display:none;" />
-                <input type="file" id="meide-file-input" style="display:none;" multiple />
-              </div>
-            </div>
-
-            <!-- Open Editors -->
-            <div class="ide-section">
-              <div class="ide-section-header">
-                <span class="ide-section-arrow">▼</span>
-                <span>${isTh ? 'ไฟล์ที่เปิดอยู่' : 'Open Editors'}</span>
-              </div>
-              <div class="ide-section-content" id="meide-open-editors-list">
-                ${openFiles.map(file => `
-                  <div class="ide-file-item ${file.id === activeFile?.id ? 'active' : ''}" data-file-id="${file.id}">
-                    <span class="ide-file-icon">${getFileIcon(file.language, file.name)}</span>
-                    <span class="ide-file-name" title="${file.path}">${escapeHtml(file.name)}</span>
-                    ${file.isDirty ? '<span class="ide-dirty-dot" title="Unsaved changes">●</span>' : ''}
-                    <button type="button" class="ide-file-close" data-close-id="${file.id}" title="${isTh ? 'ปิดแท็บ' : 'Close'}">×</button>
-                  </div>
-                `).join('')}
-              </div>
-            </div>
-
-            <!-- Workspace Files -->
-            <div class="ide-section" style="flex:1; overflow-y:auto;">
-              <div class="ide-section-header">
-                <span class="ide-section-arrow">▼</span>
-                <span class="ide-pane-folder-title">📁 ${escapeHtml((this.openedFolderName || 'workspace').toUpperCase())}</span>
-              </div>
-              <div class="ide-section-content" id="meide-workspace-files-list">
-                ${this.ideFiles.map(file => `
-                  <div class="ide-file-item ${file.id === activeFile?.id ? 'active' : ''}" data-file-id="${file.id}">
-                    <span class="ide-file-icon">${getFileIcon(file.language, file.name)}</span>
-                    <span class="ide-file-name" title="${file.path}">${escapeHtml(file.name)}</span>
-                    <span class="ide-file-badge">${file.language}</span>
-                  </div>
-                `).join('')}
-              </div>
-            </div>
-
-            <!-- Drop Target -->
-            <div class="ide-drop-target" id="meide-dropzone">
-              <div class="ide-drop-inner" id="meide-drop-inner">
-                <span style="font-size:16px;">⚡</span>
-                <div style="display:flex; flex-direction:column; min-width:0; overflow:hidden;">
-                  <span style="font-size:11px; font-weight:600; color:#e2e8f0;">${isTh ? 'เปิด / ลากไฟล์มาที่นี่' : 'Drop or Open Files'}</span>
-                  <span style="font-size:9px; color:#64748b;">.ts, .md, .txt, .json</span>
-                </div>
-              </div>
-            </div>
-          </aside>
-
-          <!-- 2. Central Multi-Tab Editor -->
-          <main class="ide-editor-container" role="main">
-            <!-- Tab Bar -->
-            <div class="ide-tab-bar">
-              <div class="ide-tabs-list">
-                ${openFiles.map(file => `
-                  <div class="ide-tab ${file.id === activeFile?.id ? 'active' : ''}" data-file-id="${file.id}">
-                    <span class="ide-tab-icon">${getFileIcon(file.language, file.name)}</span>
-                    <span>${escapeHtml(file.name)}</span>
-                    ${file.isDirty ? '<span class="ide-dirty-dot">●</span>' : ''}
-                    <button type="button" class="ide-tab-close" data-close-id="${file.id}">×</button>
-                  </div>
-                `).join('')}
-              </div>
-
-              <div class="ide-tab-actions">
-                ${activeFile?.language === 'markdown' ? `
-                  <button type="button" class="ide-tool-btn ${this.isSplitPreviewActive ? 'active' : ''}" id="meide-btn-preview" title="${isTh ? 'สลับหน้าต่างพรีวิว Markdown KaTeX' : 'Toggle KaTeX Markdown Preview'}">
-                    <span>📖 Preview</span>
-                  </button>
-                ` : ''}
-                <button type="button" class="ide-tool-btn" id="meide-btn-save-file" title="${isTh ? 'บันทึก (Ctrl+S)' : 'Save (Ctrl+S)'}">
-                  <span>💾 Save</span>
-                </button>
-              </div>
-            </div>
-
-            <!-- Breadcrumbs -->
-            <div class="ide-breadcrumbs">
-              <span>${escapeHtml(this.openedFolderName)}</span>
-              <span class="ide-bc-sep">/</span>
-              <span class="ide-bc-active">${activeFile ? escapeHtml(activeFile.name) : 'No File'}</span>
-              <span class="ide-bc-lang">${activeFile ? activeFile.language : 'text'}</span>
-            </div>
-
-            <!-- Editor Stage -->
-            <div class="ide-stage">
-              <div class="ide-editor-wrapper">
-                <div class="ide-gutter" id="meide-gutter">
-                  ${gutterLines.map(line => `<span>${line}</span>`).join('')}
-                </div>
-                <textarea
-                  class="ide-code-surface"
-                  id="meide-code-surface"
-                  spellcheck="false"
-                  placeholder="${isTh ? 'เริ่มเขียนโค้ด หรือพิมพ์เอกสารที่นี่...' : 'Start coding or writing documents here...'}"
-                >${activeFile ? escapeHtml(activeFile.content) : ''}</textarea>
-              </div>
-
-              ${activeFile?.language === 'markdown' && this.isSplitPreviewActive ? `
-                <div class="ide-markdown-preview" id="meide-markdown-preview">
-                  ${renderMarkdownHtml(activeFile.content)}
-                </div>
-              ` : ''}
-            </div>
-
-            <!-- 3. Bottom Terminal Panel -->
-            <div class="ide-bottom-panel" id="meide-bottom-panel" style="${this.isTerminalCollapsed ? 'display:none;' : ''}">
-              <div class="ide-panel-header">
-                <div class="ide-panel-tabs">
-                  <button type="button" class="ide-panel-tab active">TERMINAL</button>
-                  <button type="button" class="ide-panel-tab">OUTPUT</button>
-                </div>
-                <div class="ide-panel-controls">
-                  <button type="button" class="ide-icon-btn" id="meide-btn-clear-term" title="${isTh ? 'ล้างหน้าจอ Terminal' : 'Clear Terminal'}">🗑️</button>
-                  <button type="button" class="ide-icon-btn" id="meide-btn-close-term" title="${isTh ? 'ปิด Terminal' : 'Close Terminal'}">×</button>
-                </div>
-              </div>
-              <div class="ide-panel-body" id="meide-terminal-body">
-                ${this.terminalHistory.map(line => `<div class="ide-term-line">${escapeHtml(line)}</div>`).join('')}
-                <div class="ide-term-prompt-line">
-                  <span class="ide-term-prompt">${this.terminalPrompt}</span>
-                  <input type="text" class="ide-term-input" id="meide-term-input" placeholder="Type command..." value="${escapeHtml(this.terminalInput)}" />
-                </div>
-              </div>
-            </div>
-          </main>
-
-          <!-- 4. Right AI Copilot Dock -->
-          <aside class="ide-ai-dock" aria-label="AI Copilot">
-            <div class="ide-ai-header">
-              <div class="ide-ai-title">
-                <span>🤖 In-Device Copilot</span>
-                <span class="ide-ai-badge">RAM Only</span>
-              </div>
-              <button type="button" class="ide-icon-btn" id="meide-btn-clear-ai" title="${isTh ? 'ล้างการสนทนา' : 'Clear AI Chat'}">🗑️</button>
-            </div>
-
-            <div class="ide-ai-messages" id="meide-ai-messages">
-              ${this.aiMessages.map(msg => `
-                <div class="ide-ai-msg ${msg.sender === 'ai' ? 'ide-ai-msg-ai' : 'ide-ai-msg-user'}">
-                  <div class="ide-ai-msg-meta">
-                    <span>${msg.sender === 'ai' ? '✨ meIDE Copilot' : '👤 You'}</span>
-                    <span>${msg.time}</span>
-                  </div>
-                  <div>${escapeHtml(msg.text)}</div>
-                </div>
-              `).join('')}
-            </div>
-
-            <div class="ide-ai-chips">
-              <button type="button" class="ide-ai-chip" data-chip="explain">💡 Explain</button>
-              <button type="button" class="ide-ai-chip" data-chip="summarize">📝 Summarize</button>
-              <button type="button" class="ide-ai-chip" data-chip="format">⚡ Format</button>
-              <button type="button" class="ide-ai-chip" data-chip="audit">🛡️ Audit</button>
-              <button type="button" class="ide-ai-chip" data-chip="refactor">✨ Refactor</button>
-            </div>
-
-            <div class="ide-ai-composer">
-              <textarea class="ide-ai-textarea" id="meide-ai-input" rows="2" placeholder="${isTh ? 'ถาม AI หรือสั่งให้เขียนโค้ด...' : 'Ask AI Copilot (100% In-Device RAM)...'}">${escapeHtml(this.aiInput)}</textarea>
-              <button type="button" class="ide-ai-send-btn" id="meide-btn-ai-send">${isTh ? 'ส่งคำสั่ง' : 'Send'}</button>
-            </div>
-          </aside>
-        </div>
+        <footer class="ide-status-bar">
+          <div class="ide-status-left">
+            ${this.folderOpen && isTauri() ? `<button type="button" id="meide-workspace-mode" class="ide-mode-button">${this.trusted ? text('Workspace trusted', 'เชื่อถือเวิร์กสเปซแล้ว') : text('Trust workspace for tools', 'เชื่อถือเวิร์กสเปซเพื่อใช้เครื่องมือ')}</button>` : '<span class="ide-status-light"></span>'}
+            <span id="meide-status" role="status">${escapeHtml(this.status)}</span>
+          </div>
+          <div class="ide-status-right">
+            ${activeFile ? `<span id="meide-cursor">Ln ${this.ideEditorLine}, Col ${this.ideEditorCol}</span><span>Tab Size: 2</span><span>UTF-8</span><span>${languageNames[language ?? ''] ?? language}</span>` : ''}
+          </div>
+        </footer>
+        ${this.quickOpenVisible ? this.quickOpenMarkup() : ''}
+        ${this.isContextMenuOpen ? this.renderContextMenuHtml() : ''}
       </div>
-
-      <!-- 5. Status Bar -->
-      <footer class="ide-status-bar">
-        <div class="ide-status-left">
-          <span class="ide-status-pill ide-status-green">✓ Ready</span>
-          <span>Ln ${this.ideEditorLine}, Col ${this.ideEditorCol}</span>
-          <span>Spaces: 2</span>
-          <span>UTF-8</span>
-          <span>${activeFile ? activeFile.language : 'plaintext'}</span>
-        </div>
-        <div class="ide-status-right">
-          <span class="ide-status-pill ide-status-gold">🔒 100% In-Device Memory</span>
-          <span>MIT Open-Source</span>
-        </div>
-      </footer>
-
-      <!-- Context Menu Modal -->
-      ${this.isContextMenuOpen ? this.renderContextMenuHtml() : ''}
-    </div>
-    ${this.renderSteamSplashUpdater()}
-    ${this.renderDesktopGoogleAuthModal()}
+      ${this.renderSteamSplashUpdater()}
+      ${this.renderDesktopGoogleAuthModal()}
     `;
 
+    const tree = this.rootEl.querySelector<HTMLElement>('#meide-workspace-files-list');
+    if (tree) tree.scrollTop = explorerScroll;
     this.attachEventListeners();
+    this.mountEditor(activeFile, Boolean(editorHadFocus));
+    const projectHost = this.rootEl.querySelector('#meide-project-host');
+    if (projectHost && isTauri()) {
+      this.projectTools ??= new ProjectTools(
+        (file, line, column) => this.openDestination(file, line, column),
+        () => this.ideFiles.find(file => file.id === this.activeIdeFileId)?.relativePath,
+        () => this.ensureTrust(),
+        (paths, query, value) => this.previewReplacement(paths, query, value),
+        changes => this.applyReplacement(changes),
+      );
+      projectHost.append(this.projectTools.element);
+    }
+    const term = this.rootEl.querySelector('#meide-terminal-body');
+    if (term) term.scrollTop = term.scrollHeight;
   }
 
   private renderContextMenuHtml(): string {
@@ -710,8 +804,7 @@ export class MeIDEApp {
       <div class="ide-context-divider"></div>
       <button type="button" class="ide-context-item ide-context-item-danger" id="ctx-delete">
         <span>🗑️</span>
-        <span>${isTh ? 'ลบไฟล์' : 'Delete File'}</span>
-        <span class="ide-context-shortcut">Del</span>
+        <span>${isTh ? 'นำออกจากเวิร์กสเปซ' : 'Remove from Workspace'}</span>
       </button>
     </div>
     `;
@@ -765,141 +858,89 @@ export class MeIDEApp {
       }
     });
 
-    // Hub Return
-    this.rootEl.querySelector('#meide-btn-hub')?.addEventListener('click', () => {
-      if (typeof window !== 'undefined') {
-        window.location.href = '/';
-      }
+    const onClick = (selector: string, action: () => void) => {
+      this.rootEl?.querySelectorAll(selector).forEach(button => button.addEventListener('click', action));
+    };
+    this.rootEl.querySelectorAll('.ide-settings-menu button').forEach(button => {
+      button.addEventListener('click', () => button.closest('details')?.removeAttribute('open'), { capture: true });
     });
-
-    // Language Toggle
-    this.rootEl.querySelector('#meide-btn-lang')?.addEventListener('click', () => {
+    this.rootEl.querySelectorAll('.ide-settings summary').forEach(summary => {
+      summary.addEventListener('click', () => {
+        this.rootEl?.querySelectorAll('.ide-settings[open]').forEach(menu => {
+          if (menu !== summary.parentElement) menu.removeAttribute('open');
+        });
+      });
+    });
+    onClick('#meide-btn-lang', () => {
       this.lang = this.lang === 'en' ? 'th' : 'en';
       this.render();
     });
-
-    // New File
-    this.rootEl.querySelector('#meide-btn-new-file')?.addEventListener('click', () => this.handleNewFile());
-
-    // Open File
-    this.rootEl.querySelector('#meide-btn-open-file')?.addEventListener('click', () => {
-      const input = this.rootEl?.querySelector('#meide-file-input') as HTMLInputElement;
-      input?.click();
+    onClick('#meide-btn-new-file, #meide-explorer-new, #meide-empty-new', () => this.handleNewFile());
+    onClick('#meide-btn-open-file, #meide-dropzone, #meide-empty-open', () => void this.handleOpenFileDialog());
+    onClick('#meide-btn-open-folder, #meide-menu-folder', () => void this.handleOpenFolderDialog());
+    onClick('#meide-btn-save-file, #meide-menu-save', () => void this.handleSaveActiveFile());
+    onClick('#meide-menu-save-as', () => void this.handleSaveActiveFile(true));
+    onClick('#meide-menu-close', () => this.closeTab(this.activeIdeFileId));
+    onClick('#meide-menu-undo', () => { if (this.editor && !this.browseOnly) { undo(this.editor); this.editor.focus(); } });
+    onClick('#meide-menu-redo', () => { if (this.editor && !this.browseOnly) { redo(this.editor); this.editor.focus(); } });
+    onClick('#meide-menu-find', () => { if (this.editor) openSearchPanel(this.editor); });
+    onClick('#meide-menu-minimap', () => { this.showMinimap = !this.showMinimap; this.render(); });
+    onClick('#meide-menu-sticky', () => { this.showStickyHeading = !this.showStickyHeading; this.render(); });
+    onClick('#meide-workspace-mode', () => { void this.ensureTrust(); });
+    onClick('#meide-quick-open, #meide-act-search', () => { this.commandMode = false; this.showQuickOpen(true); });
+    onClick('#meide-act-explorer, #meide-menu-explorer', () => {
+      this.explorerVisible = !this.explorerVisible;
+      this.render();
     });
-
-    // Open Folder
-    this.rootEl.querySelector('#meide-btn-open-folder')?.addEventListener('click', () => this.handleOpenFolderDialog());
-
-    // Save File
-    this.rootEl.querySelector('#meide-btn-save-file')?.addEventListener('click', () => this.handleSaveActiveFile());
-    this.rootEl.querySelector('#meide-act-save')?.addEventListener('click', () => this.handleSaveActiveFile());
-
-    // Markdown Preview Toggle
-    this.rootEl.querySelector('#meide-btn-preview')?.addEventListener('click', () => {
+    onClick('#meide-btn-preview', () => {
       this.isSplitPreviewActive = !this.isSplitPreviewActive;
       this.render();
     });
-
-    // Terminal Toggle
-    this.rootEl.querySelector('#meide-act-term')?.addEventListener('click', () => {
+    onClick('#meide-act-term, #meide-btn-close-term, #meide-menu-console', () => {
       this.isTerminalCollapsed = !this.isTerminalCollapsed;
       this.render();
     });
-    this.rootEl.querySelector('#meide-btn-close-term')?.addEventListener('click', () => {
-      this.isTerminalCollapsed = true;
-      this.render();
+    this.rootEl.querySelector<HTMLButtonElement>('#meide-minimap')?.addEventListener('click', event => {
+      const minimap = event.currentTarget as HTMLButtonElement;
+      const bounds = minimap.getBoundingClientRect();
+      if (this.editor) goToMinimapPosition(this.editor, bounds.height, event.detail ? event.clientY - bounds.top : bounds.height / 2);
     });
-    this.rootEl.querySelector('#meide-btn-clear-term')?.addEventListener('click', () => {
-      this.terminalHistory = [];
-      this.render();
-    });
-
-    // Terminal Input
-    const termInput = this.rootEl.querySelector('#meide-term-input') as HTMLInputElement;
-    if (termInput) {
-      termInput.addEventListener('keydown', (e: KeyboardEvent) => {
-        if (e.key === 'Enter') {
-          const cmd = termInput.value.trim();
-          termInput.value = '';
-          this.handleTerminalCommand(cmd);
-        }
-      });
-    }
-
-    // AI Copilot Input & Send
-    const aiTextarea = this.rootEl.querySelector('#meide-ai-input') as HTMLTextAreaElement;
-    this.rootEl.querySelector('#meide-btn-ai-send')?.addEventListener('click', () => {
-      if (aiTextarea) {
-        const text = aiTextarea.value.trim();
-        if (text) {
-          aiTextarea.value = '';
-          this.handleAiPrompt(text);
-        }
+    onClick('#meide-sticky-heading', () => {
+      const heading = this.rootEl?.querySelector<HTMLElement>('#meide-sticky-heading');
+      if (this.editor && heading?.dataset.headingOffset) {
+        this.editor.dispatch({ effects: EditorView.scrollIntoView(Number(heading.dataset.headingOffset), { y: 'start' }) });
       }
     });
-
-    this.rootEl.querySelector('#meide-btn-clear-ai')?.addEventListener('click', () => {
-      this.aiMessages = [];
-      this.render();
-    });
-
-    // Quick Chips
-    this.rootEl.querySelectorAll('.ide-ai-chip').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const chip = btn.getAttribute('data-chip');
-        if (chip) this.handleAiPrompt(chip);
-      });
-    });
-
-    // Code Surface Input & Cursor Position
-    const codeSurface = this.rootEl.querySelector('#meide-code-surface') as HTMLTextAreaElement;
-    if (codeSurface) {
-      codeSurface.addEventListener('input', () => {
-        const active = this.ideFiles.find(f => f.id === this.activeIdeFileId);
-        if (active) {
-          active.content = codeSurface.value;
-          active.isDirty = true;
-          this.updateGutterAndPreview(codeSurface.value, active.language);
-        }
-      });
-
-      codeSurface.addEventListener('keyup', () => this.updateCursor(codeSurface));
-      codeSurface.addEventListener('click', () => this.updateCursor(codeSurface));
-    }
-
-    // Tab Switching
-    this.rootEl.querySelectorAll('.ide-tab').forEach(tab => {
-      tab.addEventListener('click', (e) => {
-        if ((e.target as HTMLElement).classList.contains('ide-tab-close')) return;
-        const fileId = tab.getAttribute('data-file-id');
-        if (fileId) this.switchTab(fileId);
-      });
-    });
-
-    // Tab Closing
-    this.rootEl.querySelectorAll('.ide-tab-close, .ide-file-close').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const fileId = btn.getAttribute('data-close-id');
-        if (fileId) this.closeTab(fileId);
-      });
-    });
-
-    // Explorer File Item Click
-    this.rootEl.querySelectorAll<HTMLElement>('.ide-file-item').forEach(item => {
-      item.addEventListener('click', () => {
-        const fileId = item.getAttribute('data-file-id');
-        if (fileId) this.openFile(fileId);
-      });
-
-      item.addEventListener('contextmenu', (e: MouseEvent) => {
+    this.rootEl.querySelectorAll<HTMLButtonElement>('[data-open-id]').forEach(button => {
+      if (button.closest?.('#meide-workspace-files-list')) return;
+      const id = button.getAttribute('data-open-id')!;
+      button.addEventListener('click', () => void this.openFile(id));
+      button.addEventListener('contextmenu', (e: MouseEvent) => {
         e.preventDefault();
-        const fileId = item.getAttribute('data-file-id');
-        if (fileId) {
-          this.showContextMenu(fileId, e.clientX, e.clientY);
-        }
+        this.showContextMenu(id, e.clientX, e.clientY);
       });
     });
+    this.rootEl.querySelectorAll<HTMLButtonElement>('[data-close-id]').forEach(button => {
+      button.addEventListener('click', () => this.closeTab(button.getAttribute('data-close-id')!));
+    });
+    const tree = this.rootEl.querySelector<HTMLElement>('#meide-workspace-files-list');
+    tree?.addEventListener('click', (event: Event) => {
+      const button = (event.target as HTMLElement).closest('button');
+      const id = button?.getAttribute('data-open-id');
+      if (id) { void this.openFile(id); return; }
+      const path = button?.getAttribute('data-folder-path');
+      if (!path) return;
+      if (this.expandedFolders.has(path)) this.expandedFolders.delete(path);
+      else this.expandedFolders.add(path);
+      this.updateTree();
+      Array.from(tree.querySelectorAll<HTMLButtonElement>('[data-folder-path]'))
+        .find(folder => folder.getAttribute('data-folder-path') === path)?.focus();
+    });
+    tree?.addEventListener('contextmenu', (event: MouseEvent) => {
+      const id = (event.target as HTMLElement).closest('[data-open-id]')?.getAttribute('data-open-id');
+      if (id) { event.preventDefault(); this.showContextMenu(id, event.clientX, event.clientY); }
+    });
+    this.attachQuickOpen();
 
     // Context Menu Actions
     if (this.isContextMenuOpen) {
@@ -944,175 +985,698 @@ export class MeIDEApp {
     // File input change
     const fileInput = this.rootEl.querySelector('#meide-file-input') as HTMLInputElement;
     fileInput?.addEventListener('change', () => {
-      if (fileInput.files && fileInput.files.length > 0) {
-        this.handleDroppedFiles(fileInput.files);
-      }
+      if (fileInput.files?.length) void this.handleDroppedFiles(fileInput.files);
+      fileInput.value = '';
     });
 
-    // Folder input change
-    const folderInput = this.rootEl.querySelector('#meide-folder-input') as HTMLInputElement;
+    const folderInput = this.rootEl.querySelector<HTMLInputElement>('#meide-folder-input');
     folderInput?.addEventListener('change', () => {
-      if (folderInput.files && folderInput.files.length > 0) {
-        const folderName = folderInput.files[0]?.webkitRelativePath.split('/')[0] || 'workspace';
-        const files: IdeFile[] = Array.from(folderInput.files).map((f, idx) => ({
-          id: `folder_f_${idx}_${Date.now()}`,
-          name: f.name,
-          path: f.webkitRelativePath || f.name,
-          language: getFileLanguage(f.name),
-          content: '',
-        }));
-        this.handleOpenFolder(folderName, files);
-      }
+      const entries = Array.from(folderInput.files ?? []);
+      folderInput.value = '';
+      const folder = entries[0]?.webkitRelativePath.split('/')[0];
+      if (!folder) return;
+      void this.handleOpenFolder(folder, entries.map(file => {
+        const relativePath = file.webkitRelativePath.slice(folder.length + 1);
+        return this.createFile(file.name, relativePath, { sourceFile: file, needsLoading: true });
+      }));
     });
   }
 
-  private updateGutterAndPreview(content: string, language: string): void {
-    if (!this.rootEl) return;
-    const linesCount = content.split('\n').length;
-    const gutter = this.rootEl.querySelector('#meide-gutter');
-    if (gutter) {
-      gutter.innerHTML = Array.from({ length: Math.max(linesCount, 1) }, (_, i) => `<span>${i + 1}</span>`).join('');
-    }
+  private setStatus(text: string): void {
+    this.status = text;
+    const status = this.rootEl?.querySelector('#meide-status');
+    if (status) status.textContent = text;
+  }
 
-    if (language === 'markdown' && this.isSplitPreviewActive) {
-      const preview = this.rootEl.querySelector('#meide-markdown-preview');
-      if (preview) {
-        preview.innerHTML = renderMarkdownHtml(content);
+  private async ensureTrust(): Promise<boolean> {
+    if (this.trusted) return true;
+    if (!isTauri() || typeof this.openedFolderHandle !== 'string') {
+      this.setStatus('Open a project folder in the desktop app first.');
+      return false;
+    }
+    try {
+      this.trusted = await invoke<boolean>('trust_project');
+      if (this.trusted) {
+        const button = this.rootEl?.querySelector('#meide-workspace-mode');
+        if (button) button.textContent = this.text('Workspace trusted', 'เชื่อถือเวิร์กสเปซแล้ว');
+      }
+      return this.trusted;
+    } catch (error) {
+      this.reportError('Could not set workspace trust', error);
+      return false;
+    }
+  }
+
+  private openProjectSearch(): void {
+    if (!this.projectTools) return;
+    this.isTerminalCollapsed = false;
+    const panel = this.rootEl?.querySelector<HTMLElement>('#meide-bottom-panel');
+    if (panel) panel.hidden = false;
+    this.projectTools.focusSearch();
+  }
+
+  private refreshDiagnostics(): void {
+    const file = this.ideFiles.find(item => item.id === this.editorFileId);
+    if (this.editor && file) this.editor.dispatch(this.languages.diagnostics(file, this.editor.state));
+  }
+
+  private async startLanguage(): Promise<void> {
+    const file = this.ideFiles.find(item => item.id === this.activeIdeFileId);
+    if (!file || !await this.ensureTrust()) return;
+    try { await this.languages.start(file); }
+    catch (error) { this.reportError(String(error), error); }
+  }
+
+  private async navigateLanguage(references: boolean): Promise<void> {
+    const file = this.ideFiles.find(item => item.id === this.editorFileId);
+    const editor = this.editor;
+    if (!file || !editor || !await this.ensureTrust()) return;
+    try {
+      await this.languages.start(file);
+      if (editor !== this.editor) return;
+      const locations = (await this.languages.locate(file, editor.state, references)).flatMap(location => {
+        const target = this.languages.location(location);
+        return target ? [target] : [];
+      });
+      if (!locations.length) { this.setStatus('No locations found.'); return; }
+      if (locations.length === 1) {
+        const target = locations[0];
+        await this.openDestination(target.file, target.line, target.column);
+        return;
+      }
+      this.isTerminalCollapsed = false;
+      const pane = this.rootEl?.querySelector<HTMLElement>('#meide-bottom-panel');
+      if (pane) pane.hidden = false;
+      this.projectTools?.showLocations(locations);
+    } catch (error) { this.reportError(String(error), error); }
+  }
+
+  private async openDestination(path: string, line = 1, column = 1): Promise<void> {
+    const normalize = (value: string) => value.replaceAll('\\', '/').toLowerCase();
+    const target = normalize(path);
+    let file = this.ideFiles.find(item => normalize(item.diskPath ?? '') === target || normalize(item.relativePath ?? '') === target);
+    if (!file && typeof this.openedFolderHandle === 'string') {
+      const root = this.openedFolderHandle.replaceAll('\\', '/').replace(/\/$/, '');
+      const relative = target.startsWith(normalize(root) + '/') ? path.slice(root.length + 1) : path;
+      if (!relative.split(/[\\/]/).every(part => part && part !== '..' && part !== '.' && !part.includes(':'))) {
+        this.setStatus('The location is outside the project.');
+        return;
+      }
+      const name = relative.split(/[\\/]/).at(-1)!;
+      const diskPath = root + '/' + relative.replaceAll('\\', '/');
+      file = this.createFile(name, relative, { diskPath, path: diskPath, needsLoading: true });
+      this.ideFiles.push(file);
+      this.indexedPaths?.add(relative.replaceAll('\\', '/').toLowerCase());
+    }
+    if (!file) return;
+    await this.openFile(file.id);
+    if (!this.editor || this.editorFileId !== file.id) return;
+    const selected = this.editor.state.doc.line(Math.max(1, Math.min(line, this.editor.state.doc.lines)));
+    this.editor.dispatch({ selection: { anchor: selected.from + Math.min(selected.length, Math.max(0, column - 1)) }, scrollIntoView: true });
+    this.editor.focus();
+  }
+
+  private async previewReplacement(paths: string[], query: string, value: string) {
+    const root = this.openedFolderHandle;
+    if (typeof root !== 'string' || !query || /[\r\n]/.test(value)) return [];
+    const changes: { path: string; before: string; after: string }[] = [];
+    for (const relative of paths) {
+      if (!relative.split(/[\\/]/).every(part => part && part !== '..' && part !== '.' && !part.includes(':'))) continue;
+      const path = root.replace(/[/\\]$/, '') + '/' + relative.replaceAll('\\', '/');
+      const before = await readWorkspaceText(path);
+      if (root !== this.openedFolderHandle) return [];
+      const after = before.replaceAll(query, () => value);
+      if (before !== after) changes.push({ path, before, after });
+    }
+    return changes;
+  }
+
+  private async applyReplacement(changes: { path: string; before: string; after: string }[]): Promise<string> {
+    const normalize = (path: string) => path.replaceAll('\\', '/').toLowerCase();
+    const root = this.openedFolderHandle;
+    const find = (path: string) => this.ideFiles.find(file => normalize(file.diskPath ?? '') === normalize(path));
+    for (const change of changes) {
+      if (find(change.path)?.isDirty || await readWorkspaceText(change.path).catch(() => undefined) !== change.before) {
+        return 'Review the unsaved or changed file and repeat the preview. No files changed.';
       }
     }
-  }
-
-  private updateCursor(textarea: HTMLTextAreaElement): void {
-    const text = textarea.value.substring(0, textarea.selectionStart);
-    const lines = text.split('\n');
-    this.ideEditorLine = lines.length;
-    this.ideEditorCol = (lines[lines.length - 1] || '').length + 1;
-  }
-
-  public openFile(fileId: string): void {
-    if (!this.openIdeFileIds.includes(fileId)) {
-      this.openIdeFileIds.push(fileId);
+    let count = 0;
+    for (const { path, before, after } of changes) {
+      if (root !== this.openedFolderHandle || find(path)?.isDirty) break;
+      const saved = await invoke<boolean>('save_document', { path, expected: before, content: after }).catch(() => false);
+      if (!saved) break;
+      count++;
+      const file = find(path);
+      if (file && !file.isDirty && !file.needsLoading) {
+        file.content = file.baseContent = after;
+        this.editorStates.delete(file.id);
+        if (this.editorFileId === file.id) {
+          this.editor?.destroy();
+          this.editor = null;
+          this.editorFileId = '';
+        }
+      }
     }
-    this.activeIdeFileId = fileId;
     this.render();
+    return count === changes.length ? 'Updated ' + count + ' files.' :
+      'Stopped after updating ' + count + ' of ' + changes.length + ' files. Review remaining files again.';
+  }
+
+  private sessionKey(): string | undefined {
+    return typeof this.openedFolderHandle === 'string' ? 'meide.session.' + this.openedFolderHandle.toLowerCase() : undefined;
+  }
+
+  private scheduleSession(): void {
+    if (!this.sessionKey()) return;
+    clearTimeout(this.sessionTimeout);
+    this.sessionTimeout = setTimeout(() => this.storeSession(), 120);
+  }
+
+  private storeSession(): void {
+    clearTimeout(this.sessionTimeout);
+    const key = this.sessionKey();
+    if (!key) return;
+    const files = this.ideFiles.filter(file => file.isDirty || (file.diskPath && this.openIdeFileIds.includes(file.id)));
+    try {
+      localStorage.setItem(key, JSON.stringify(files.map(file => ({
+        relativePath: file.relativePath ?? file.name, draftOnly: !file.diskPath, active: file.id === this.activeIdeFileId, dirty: file.isDirty,
+        ...(file.isDirty ? { content: file.content, baseContent: file.baseContent } : {}),
+      }))));
+    } catch (error) { this.setStatus('Could not store recovery data: ' + String(error)); }
+  }
+
+  private async openRecent(index: number): Promise<void> {
+    const path = await invoke<string>('resume_project', { index });
+    await this.loadProject(path);
+  }
+
+  private mountEditor(file: IdeFile | undefined, restoreFocus: boolean): void {
+    const host = this.rootEl?.querySelector<HTMLElement>('#meide-editor-host');
+    if (!host || !file || typeof host.ownerDocument?.createRange !== 'function') return;
+    if (!this.editor) {
+      const state = this.editorStates.get(file.id) ?? createEditorState(file.name, file.language, file.content, this.browseOnly, (content, line, column) => {
+        if (content !== null) {
+          file.content = content;
+          this.scheduleSession();
+          this.languages.sync(file, true);
+          if (!file.isDirty) {
+            file.isDirty = true;
+            this.rootEl?.querySelectorAll<HTMLElement>('[data-dirty-id]').forEach(dot => {
+              if (dot.getAttribute('data-dirty-id') === file.id) dot.hidden = false;
+            });
+            this.setStatus('Unsaved changes');
+          }
+          const preview = this.rootEl?.querySelector('#meide-markdown-preview');
+          if (preview) preview.innerHTML = renderMarkdownHtml(content);
+        }
+        this.setCursor(line, column);
+        this.scheduleNavigation();
+      }, [this.languages.extensions(file), EditorState.languageData.of(() => [{ autocomplete: (context: CompletionContext) => this.languages.complete(file, context) }])]);
+      this.editor = new EditorView({ state, parent: host });
+      this.editor.scrollDOM.addEventListener('scroll', () => this.scheduleNavigation(), { passive: true });
+      const scroll = this.editorScrolls.get(file.id);
+      if (scroll) this.editor.scrollDOM.scrollTo(scroll.left, scroll.top);
+      this.editorFileId = file.id;
+      this.editorStates.delete(file.id);
+    } else {
+      host.append(this.editor.dom);
+    }
+    const cursor = this.editor.state.selection.main.head;
+    const line = this.editor.state.doc.lineAt(cursor);
+    this.setCursor(line.number, cursor - line.from + 1);
+    if (restoreFocus && !this.quickOpenVisible) this.editor.focus();
+    this.scheduleNavigation();
+    this.languages.sync(file, false);
+    this.refreshDiagnostics();
+  }
+
+  private scheduleNavigation(): void {
+    if (this.navigationFrame || !this.editor) return;
+    this.navigationFrame = window.requestAnimationFrame(() => {
+      this.navigationFrame = 0;
+      const editor = this.editor;
+      if (!editor) return;
+      const canvas = this.rootEl?.querySelector<HTMLCanvasElement>('#meide-minimap canvas');
+      const heading = this.rootEl?.querySelector<HTMLElement>('#meide-sticky-heading');
+      if (canvas) drawMinimap(canvas, editor);
+      if (heading) updateMarkdownHeading(heading, editor);
+    });
+  }
+
+  private setCursor(line: number, column: number): void {
+    this.ideEditorLine = line;
+    this.ideEditorCol = column;
+    const status = this.rootEl?.querySelector('#meide-cursor');
+    if (status) status.textContent = `Ln ${line}, Col ${column}`;
+  }
+
+  private quickOpenMarkup(): string {
+    const placeholder = this.commandMode ? this.text('Search commands', 'ค้นหาคำสั่ง') :
+      this.text('Search files by name or path', 'ค้นหาตามชื่อหรือพาธไฟล์');
+    return `<div class="ide-quick-backdrop" id="meide-quick-backdrop">
+      <section class="ide-quick-panel" role="dialog" aria-modal="true" aria-label="Quick Open">
+        <input id="meide-quick-input" placeholder="${placeholder}" aria-label="Quick Open" autocomplete="off">
+        <div id="meide-quick-results"></div>
+      </section>
+    </div>`;
+  }
+
+  private showQuickOpen(visible: boolean): void {
+    this.quickOpenVisible = visible;
+    this.rootEl?.querySelector('#meide-quick-backdrop')?.remove();
+    if (visible) {
+      this.rootEl?.querySelector('.meide-app-shell')?.insertAdjacentHTML('beforeend', this.quickOpenMarkup());
+      this.attachQuickOpen();
+    }
+    if (!visible) this.editor?.focus();
+  }
+
+  private attachQuickOpen(): void {
+    const input = this.rootEl?.querySelector<HTMLInputElement>('#meide-quick-input');
+    const results = this.rootEl?.querySelector<HTMLElement>('#meide-quick-results');
+    if (!input || !results) return;
+    if (this.commandMode) {
+      const actions: [string, () => void | Promise<void>][] = [
+        [this.text('Open Folder', 'เปิดโฟลเดอร์'), () => this.handleOpenFolderDialog()],
+        [this.text('Find in Project', 'ค้นหาในโปรเจกต์'), () => this.openProjectSearch()],
+        [this.text('Start Language Services', 'เริ่มบริการภาษา'), () => this.startLanguage()],
+        [this.text('Go to Definition', 'ไปยังคำจำกัดความ'), () => this.navigateLanguage(false)],
+        [this.text('Find References', 'ค้นหาการอ้างอิง'), () => this.navigateLanguage(true)],
+        ...(['Terminal', 'Tasks', 'Git', 'Toolchain'] as const).map(tab => [
+          tab, () => {
+            this.isTerminalCollapsed = false;
+            const panel = this.rootEl?.querySelector<HTMLElement>('#meide-bottom-panel');
+            if (panel) panel.hidden = false;
+            this.projectTools?.show(tab);
+          },
+        ] as [string, () => void]),
+      ];
+      let current = 0;
+      const draw = () => {
+        const filtered = actions.filter(([name]) => name.toLowerCase().includes(input.value.toLowerCase()));
+        current = Math.max(0, Math.min(current, filtered.length - 1));
+        results.replaceChildren();
+        for (const [[name, run], i] of filtered.map((action, i) => [action, i] as const)) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = name;
+          if (i === current) button.className = 'selected';
+          button.onclick = () => {
+            this.showQuickOpen(false);
+            void Promise.resolve().then(run).catch(error => this.reportError(String(error), error));
+          };
+          results.append(button);
+        }
+      };
+      input.addEventListener('input', () => { current = 0; draw(); });
+      input.addEventListener('keydown', (event: KeyboardEvent) => {
+        if (event.key === 'Enter' || event.key === 'ArrowDown' || event.key === 'ArrowUp') event.preventDefault();
+        if (event.key === 'Enter') results.querySelector<HTMLButtonElement>('.selected')?.click();
+        if (event.key === 'ArrowDown') { current++; draw(); }
+        if (event.key === 'ArrowUp') { current--; draw(); }
+      });
+      const backdrop = this.rootEl?.querySelector('#meide-quick-backdrop');
+      backdrop?.addEventListener('click', event => { if (event.target === backdrop) this.showQuickOpen(false); });
+      if (isTauri()) void invoke<string[]>('recent_projects').then(paths => {
+        paths.forEach((path, index) => actions.push(['Recent: ' + path, () => this.openRecent(index)]));
+        draw();
+      }).catch(() => {});
+      draw();
+      input.focus();
+      return;
+    }
+    let matches: IdeFile[] = [];
+    let selected = 0;
+    const choose = (file: IdeFile | undefined) => {
+      if (!file) return;
+      this.showQuickOpen(false);
+      void this.openFile(file.id);
+    };
+    const renderResults = () => {
+      results.innerHTML = matches.length ? matches.map((file, index) => `
+        <button type="button" class="${index === selected ? 'selected' : ''}" title="${escapeHtml(file.path)}">
+          ${fileGlyph(file.language)}<span>${escapeHtml(file.name)}</span><small>${escapeHtml(file.relativePath ?? file.path)}</small>
+        </button>`).join('') : `<p>${this.text('No matching files', 'ไม่พบไฟล์')}</p>`;
+      results.querySelectorAll('button').forEach((button, index) => button.addEventListener('click', () => choose(matches[index])));
+      results.querySelector('.selected')?.scrollIntoView({ block: 'nearest' });
+    };
+    const update = () => {
+      const query = input.value.trim().toLowerCase().replaceAll('\\', '/');
+      matches = this.ideFiles.filter(file => (file.relativePath ?? file.path).toLowerCase().includes(query)).slice(0, 30);
+      selected = 0;
+      renderResults();
+    };
+    input.addEventListener('input', update);
+    input.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        choose(matches[selected]);
+      }
+      if (matches.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+        e.preventDefault();
+        selected = (selected + (e.key === 'ArrowDown' ? 1 : matches.length - 1)) % matches.length;
+        renderResults();
+      }
+    });
+    const backdrop = this.rootEl?.querySelector('#meide-quick-backdrop');
+    backdrop?.addEventListener('click', event => { if (event.target === backdrop) this.showQuickOpen(false); });
+    update();
+    input.focus();
+  }
+
+  public async openFile(fileId: string): Promise<void> {
+    const file = this.ideFiles.find(item => item.id === fileId);
+    if (!file) return;
+    const request = ++this.openRequest;
+    try {
+      if (file.needsLoading) {
+        this.setStatus(`Opening ${file.name}…`);
+        const content = file.diskPath ? await readWorkspaceText(file.diskPath) :
+          file.sourceFile ? decodeWorkspaceText(new Uint8Array(await file.sourceFile.arrayBuffer())) : '';
+        if (request !== this.openRequest || !this.ideFiles.includes(file)) return;
+        file.content = content;
+        file.baseContent = content;
+        file.needsLoading = false;
+      }
+      if (!this.openIdeFileIds.includes(fileId)) this.openIdeFileIds.push(fileId);
+      this.activeIdeFileId = fileId;
+      this.scheduleSession();
+      this.status = file.isDirty ? 'Unsaved changes' : 'Ready';
+      this.render();
+      this.editor?.focus();
+    } catch (error) {
+      if (request === this.openRequest) this.reportError(`Could not open ${file.name}`, error);
+    }
   }
 
   public switchTab(fileId: string): void {
-    this.activeIdeFileId = fileId;
-    this.render();
+    void this.openFile(fileId);
   }
 
   public closeTab(fileId: string): void {
+    ++this.openRequest;
     this.openIdeFileIds = this.openIdeFileIds.filter(id => id !== fileId);
+    this.scheduleSession();
     if (this.activeIdeFileId === fileId) {
-      this.activeIdeFileId = this.openIdeFileIds[this.openIdeFileIds.length - 1] || '';
+      this.activeIdeFileId = this.openIdeFileIds.at(-1) ?? '';
     }
+    this.status = this.ideFiles.find(file => file.id === this.activeIdeFileId)?.isDirty ? 'Unsaved changes' : 'Ready';
     this.render();
+  }
+
+  private createFile(name: string, relativePath: string, options: Partial<IdeFile> = {}): IdeFile {
+    return {
+      id: `file_${crypto.randomUUID()}`,
+      name,
+      path: relativePath,
+      relativePath,
+      language: getFileLanguage(name),
+      content: '',
+      ...options,
+    };
+  }
+
+  private reportError(label: string, error: unknown): void {
+    this.setStatus(label);
+    this.terminalHistory.push(`${label}: ${String(error)}`);
+    console.error(label, error);
   }
 
   public handleNewFile(): void {
-    const count = this.ideFiles.length + 1;
-    const newFile: IdeFile = {
-      id: `file_${Date.now()}`,
-      name: `untitled_${count}.txt`,
-      path: `/${this.openedFolderName}/untitled_${count}.txt`,
-      language: 'plaintext',
-      content: '',
-      isDirty: false,
-    };
-    this.ideFiles.push(newFile);
-    this.openFile(newFile.id);
+    if (this.browseOnly) return;
+    let number = 1;
+    while (this.ideFiles.some(file => file.relativePath === `untitled-${number}.txt`)) number++;
+    const name = `untitled-${number}.txt`;
+    const file = this.createFile(name, name);
+    this.ideFiles.push(file);
+    void this.openFile(file.id);
   }
 
-  public async handleSaveActiveFile(): Promise<boolean> {
-    const active = this.ideFiles.find(f => f.id === this.activeIdeFileId);
-    if (!active) return false;
-
-    if (active.fileHandle && typeof active.fileHandle.createWritable === 'function') {
-      try {
-        const writable = await active.fileHandle.createWritable();
-        await writable.write(active.content);
-        await writable.close();
-      } catch (e) {
-        console.warn('[meIDE] Error writing to file handle:', e);
+  public async handleSaveActiveFile(saveAs = false): Promise<boolean> {
+    const file = this.ideFiles.find(item => item.id === this.activeIdeFileId);
+    if (!file || this.browseOnly || this.savingFiles.has(file.id)) return false;
+    this.savingFiles.add(file.id);
+    const content = file.content;
+    try {
+      let name = file.name;
+      if (isTauri()) {
+        const originalPath = file.diskPath;
+        const path = !saveAs && originalPath ? originalPath : await saveDialog({ defaultPath: originalPath ?? file.name, title: 'Save File' });
+        if (!path) return false;
+        if (this.ideFiles.some(other => other !== file && other.diskPath?.toLowerCase() === path.toLowerCase())) {
+          throw new Error('This file is already in the workspace. Open it from Explorer first.');
+        }
+        const sameFile = originalPath?.toLowerCase() === path.toLowerCase();
+        let expected = sameFile ? file.baseContent : undefined;
+        if (!sameFile) {
+          // The native save dialog asks before overwriting an existing file.
+          try { expected = await readWorkspaceText(path); }
+          catch { /* The backend independently rejects an unexpected existing target. */ }
+        }
+        const saved = await invoke<boolean>('save_document', { path, expected: expected ?? null, content });
+        if (!saved) {
+          this.setStatus('The file changed on disk. Review it before saving.');
+          await this.showSaveConflict(file, path);
+          return false;
+        }
+        file.baseContent = content;
+        if (saveAs && originalPath && originalPath.toLowerCase() !== path.toLowerCase() && this.folderOpen) {
+          this.ideFiles.push(this.createFile(file.name, file.relativePath ?? file.name, {
+            path: originalPath, diskPath: originalPath, needsLoading: true,
+          }));
+          file.relativePath = await basename(path);
+        }
+        file.diskPath = path;
+        file.path = path;
+        name = await basename(path);
+      } else {
+        const browser = window as Window & { showSaveFilePicker?: (options: { suggestedName: string }) => Promise<any> };
+        const handle = saveAs || !file.fileHandle ? await browser.showSaveFilePicker?.({ suggestedName: file.name }) : file.fileHandle;
+        if (handle) {
+          const writable = await handle.createWritable();
+          await writable.write(content);
+          await writable.close();
+          file.fileHandle = handle;
+          name = handle.name ?? file.name;
+        } else {
+          const href = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }));
+          const download = document.createElement('a');
+          download.href = href;
+          download.download = file.name;
+          download.click();
+          setTimeout(() => URL.revokeObjectURL(href), 1000);
+          this.terminalHistory.push(`[meIDE] Downloaded ${file.name}`);
+          file.isDirty = file.content !== content;
+          this.status = file.isDirty ? 'Unsaved changes' : `Downloaded ${file.name}`;
+          this.render();
+          return true;
+        }
       }
+      if (name !== file.name) {
+        file.name = name;
+        file.relativePath = name;
+        file.language = getFileLanguage(name);
+        this.editorStates.delete(file.id);
+        if (this.editorFileId === file.id) {
+          this.editor?.destroy();
+          this.editor = null;
+          this.editorFileId = '';
+        }
+      }
+      file.isDirty = file.content !== content;
+      this.status = file.isDirty ? 'Unsaved changes' : `Saved ${file.name}`;
+      this.terminalHistory.push('[meIDE] Saved ' + file.name);
+      this.storeSession();
+      this.render();
+      return true;
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'AbortError')) this.reportError(`Could not save ${file.name}`, error);
+      return false;
+    } finally {
+      this.savingFiles.delete(file.id);
     }
+  }
 
-    active.isDirty = false;
-    this.terminalHistory.push(`[meIDE] Saved ${active.name} to disk at ${new Date().toLocaleTimeString()}`);
-    this.render();
-    return true;
+  private async handleOpenFileDialog(): Promise<void> {
+    if (!isTauri()) {
+      this.rootEl?.querySelector<HTMLInputElement>('#meide-file-input')?.click();
+      return;
+    }
+    try {
+      const paths = await openDialog({ multiple: true, title: 'Open File' });
+      if (!paths) return;
+      for (const path of paths) {
+        const existing = this.ideFiles.find(file => file.diskPath?.toLowerCase() === path.toLowerCase());
+        if (existing) {
+          await this.openFile(existing.id);
+          continue;
+        }
+        const name = await basename(path);
+        try {
+          const content = await readWorkspaceText(path);
+          const file = this.createFile(name, name, { diskPath: path, path, content, baseContent: content });
+          this.ideFiles.push(file);
+          await this.openFile(file.id);
+        } catch (error) {
+          this.reportError(`Could not open ${name}`, error);
+        }
+      }
+    } catch (error) {
+      this.reportError('Could not open files', error);
+    }
   }
 
   public async handleOpenFolderDialog(): Promise<void> {
-    if (typeof window !== 'undefined' && 'showDirectoryPicker' in window) {
-      try {
-        const dirHandle = await (window as any).showDirectoryPicker();
-        const folderName = dirHandle.name;
-        const loadedFiles: IdeFile[] = [];
-
-        for await (const entry of dirHandle.values()) {
-          if (entry.kind === 'file') {
-            const file = await entry.getFile();
-            const text = await file.text();
-            loadedFiles.push({
-              id: `fh_${file.name}_${Date.now()}`,
-              name: file.name,
-              path: `/${folderName}/${file.name}`,
-              language: getFileLanguage(file.name),
-              content: text,
-              isDirty: false,
-              fileHandle: entry,
-            });
-          }
-        }
-
-        if (loadedFiles.length > 0) {
-          await this.handleOpenFolder(folderName, loadedFiles, dirHandle);
-        }
-        return;
-      } catch (err: any) {
-        if (err.name !== 'AbortError') {
-          console.warn('[meIDE] showDirectoryPicker error:', err);
-        }
-      }
+    if (this.workspaceBusy) return;
+    if (!isTauri()) {
+      this.rootEl?.querySelector<HTMLInputElement>('#meide-folder-input')?.click();
+      return;
     }
+    this.workspaceBusy = true;
+    const button = this.rootEl?.querySelector<HTMLButtonElement>('#meide-btn-open-folder');
+    if (button) button.disabled = true;
+    try {
+      const path = await openDialog({ directory: true, recursive: true, title: 'Open Folder' });
+      if (!path) return;
+      await this.loadProject(path);
+    } catch (error) {
+      this.reportError('Could not open folder', error);
+    } finally {
+      this.workspaceBusy = false;
+      const current = this.rootEl?.querySelector<HTMLButtonElement>('#meide-btn-open-folder');
+      if (current) current.disabled = false;
+    }
+  }
 
-    const input = this.rootEl?.querySelector('#meide-folder-input') as HTMLInputElement;
-    input?.click();
+  private updateTree(): void {
+    const tree = this.rootEl?.querySelector('#meide-workspace-files-list');
+    if (tree) tree.innerHTML = this.ideFiles.length ? this.renderTree(this.ideFiles) : '';
+  }
+
+  private async loadProject(path: string): Promise<void> {
+    const name = await basename(path) || path;
+    if (!await this.handleOpenFolder(name, [], path)) return;
+    localStorage.setItem('meide.resume', '1');
+    const controller = new AbortController();
+    this.scan = controller;
+    const key = this.sessionKey()!;
+    let restored: { relativePath?: string; draftOnly?: boolean; active?: boolean; dirty?: boolean; content?: string; baseContent?: string }[] = [];
+    try { restored = JSON.parse(localStorage.getItem(key) ?? '[]'); } catch { /* Ignore invalid session metadata. */ }
+    for (const item of restored) {
+      const relative = item.relativePath;
+      if (!relative || !relative.split('/').every(part => part && part !== '..' && part !== '.' && !/[:\\]/.test(part))) continue;
+      const diskPath = item.draftOnly ? undefined : path.replace(/[/\\]$/, '') + '/' + relative;
+      const entry = this.createFile(relative.split('/').at(-1)!, relative, {
+        diskPath, path: diskPath ?? relative, needsLoading: !item.dirty, isDirty: item.dirty, content: item.content, baseContent: item.baseContent,
+      });
+      this.ideFiles.push(entry);
+      this.openIdeFileIds.push(entry.id);
+      if (item.active) await this.openFile(entry.id);
+    }
+    this.render();
+    const indexed = new Set(this.ideFiles.flatMap(file => file.relativePath ? [file.relativePath.toLowerCase()] : []));
+    this.indexedPaths = indexed;
+    let renderQueued = false;
+    const queueTree = () => {
+      if (renderQueued) return;
+      renderQueued = true;
+      setTimeout(() => {
+        renderQueued = false;
+        if (!controller.signal.aborted) this.updateTree();
+      }, 80);
+    };
+    this.setStatus('Reading project files…');
+    void listWorkspace(path, batch => {
+      for (const item of batch) {
+        const id = item.relativePath.toLowerCase();
+        if (indexed.has(id)) continue;
+        indexed.add(id);
+        this.ideFiles.push(this.createFile(item.name, item.relativePath, { diskPath: item.diskPath, path: item.diskPath, needsLoading: true }));
+      }
+      queueTree();
+    }, controller.signal).then(workspace => {
+      if (controller.signal.aborted) return;
+      this.setStatus(this.ideFiles.length + ' files' + (workspace.skipped.length ? ', ' + workspace.skipped.length + ' folders unavailable' : ''));
+      this.updateTree();
+    }).catch(error => {
+      if (!controller.signal.aborted) this.reportError('Could not list project files', error);
+    });
+  }
+
+  private async showSaveConflict(file: IdeFile, path: string): Promise<void> {
+    if (!this.projectTools) return;
+    const disk = await readWorkspaceText(path).catch(() => undefined);
+    this.isTerminalCollapsed = false;
+    const pane = this.rootEl?.querySelector<HTMLElement>('#meide-bottom-panel');
+    if (pane) pane.hidden = false;
+    this.projectTools.showConflict(disk, file.content, async () => {
+      if (disk === undefined || file.id !== this.activeIdeFileId) return;
+      if (!await confirmDialog('Discard the unsaved buffer and reload this file?', { title: 'meIDE' })) return;
+      const fresh = await readWorkspaceText(path);
+      file.content = file.baseContent = fresh;
+      file.isDirty = false;
+      this.editor?.destroy();
+      this.editor = null;
+      this.editorFileId = '';
+      this.editorStates.delete(file.id);
+      this.storeSession();
+      this.render();
+    }, async () => { if (file.id === this.activeIdeFileId) await this.handleSaveActiveFile(true); });
   }
 
   public async handleOpenFolder(folderName: string, files: IdeFile[], folderHandle?: any): Promise<boolean> {
+    if (this.ideFiles.some(file => file.isDirty)) {
+      const hasRecovery = Boolean(this.sessionKey());
+      const message = hasRecovery ? 'Open another folder? Unsaved drafts stay in meIDE recovery.' : 'Open another folder and discard unsaved changes?';
+      const proceed = isTauri() ? await confirmDialog(message, { title: 'meIDE', kind: 'warning' }) : window.confirm(message);
+      if (!proceed) { this.setStatus('Unsaved changes'); return false; }
+    }
+    this.storeSession();
+    const projectPath = typeof folderHandle === 'string' ? folderHandle : undefined;
+    this.trusted = isTauri() ? await invoke<boolean>('set_project', { path: projectPath ?? null }) : false;
+    this.scan?.abort();
+    this.indexedPaths = undefined;
+    this.projectTools?.reset();
+    this.languages.reset(projectPath);
+    ++this.openRequest;
+    this.editor?.destroy();
+    this.editor = null;
+    this.editorFileId = '';
     this.openedFolderName = folderName;
     this.openedFolderHandle = folderHandle || null;
+    this.folderOpen = files.some(file => file.needsLoading) || Boolean(folderHandle) || files.length === 0;
+    this.browseOnly = false;
     this.ideFiles = files;
-    this.openIdeFileIds = files.slice(0, 3).map(f => f.id);
-    this.activeIdeFileId = files[0]?.id || '';
-    this.terminalHistory.push(`[meIDE] Opened folder "${folderName}" (${files.length} files loaded).`);
+    this.editorStates.clear();
+    this.editorScrolls.clear();
+    this.expandedFolders.clear();
+    this.explorerVisible = true;
+    this.openIdeFileIds = files.filter(file => !file.needsLoading).slice(0, 3).map(file => file.id);
+    this.activeIdeFileId = this.openIdeFileIds[0] ?? '';
+    this.status = `${files.length} files`;
+    this.terminalHistory.push(`[meIDE] Opened folder "${folderName}" (${files.length} files).`);
     this.render();
     return true;
   }
 
   public async handleDroppedFiles(files: FileList): Promise<void> {
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      if (!file) continue;
-      const text = await file.text();
-      const newFile: IdeFile = {
-        id: `drop_${Date.now()}_${i}`,
-        name: file.name,
-        path: `/${this.openedFolderName}/${file.name}`,
-        language: getFileLanguage(file.name),
-        content: text,
-        isDirty: false,
-      };
-      this.ideFiles.push(newFile);
-      this.openFile(newFile.id);
+    for (const source of Array.from(files)) {
+      try {
+        const content = decodeWorkspaceText(new Uint8Array(await source.arrayBuffer()));
+        const file = this.createFile(source.name, source.name, { content });
+        this.ideFiles.push(file);
+        await this.openFile(file.id);
+      } catch (error) {
+        this.reportError(`Could not open ${source.name}`, error);
+      }
     }
   }
 
   public deleteFile(fileId: string): void {
-    this.ideFiles = this.ideFiles.filter(f => f.id !== fileId);
+    const file = this.ideFiles.find(item => item.id === fileId);
+    if (file?.isDirty && !window.confirm(`Remove ${file.name} and discard its unsaved changes?`)) return;
+    this.ideFiles = this.ideFiles.filter(item => item.id !== fileId);
+    this.editorStates.delete(fileId);
     this.closeTab(fileId);
   }
 
@@ -1273,7 +1837,7 @@ export class MeIDEApp {
   public renderDesktopGoogleAuthModal(): string {
     const isTh = this.lang === 'th';
     return `
-    <div class="auth-modal-overlay ${this.isAuthModalOpen ? 'active' : ''}" id="auth-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-auth-title">
+    <div class="auth-modal-overlay ${this.isAuthModalOpen ? 'active' : ''}" id="auth-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-auth-title" ${this.isAuthModalOpen ? '' : 'hidden'}>
       <div class="auth-modal-backdrop" id="modal-auth-backdrop"></div>
       <div class="auth-gate-card auth-modal-card desktop-google-auth-card">
         <button type="button" class="auth-modal-close" id="btn-close-auth-modal" aria-label="Close dialog">✕</button>

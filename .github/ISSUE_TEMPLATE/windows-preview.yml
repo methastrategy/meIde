@@ -1,0 +1,40 @@
+name: Windows Preview issue
+description: Report a reproducible problem in the meIDE Windows preview.
+title: "[Windows Preview] "
+body:
+  - type: input
+    id: environment
+    attributes:
+      label: meIDE version and Windows build
+      placeholder: "meIDE version, Windows 10 or 11, and build number"
+    validations:
+      required: true
+  - type: dropdown
+    id: workflow
+    attributes:
+      label: Affected workflow
+      options:
+        - Editing or recovery
+        - Search and replace
+        - TypeScript tools
+        - Python tools
+        - Rust tools
+        - Terminal or tasks
+        - Git
+        - Installer
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include a minimal reproducible project or describe its structure.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and observed behavior
+      description: Include relevant output with private project data removed.
+    validations:
+      required: true

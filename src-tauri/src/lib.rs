@@ -1,3 +1,6 @@
+mod project;
+mod services;
+
 #[tauri::command]
 fn get_cli_file_path() -> Option<String> {
   std::env::args().skip(1).next()
@@ -8,7 +11,15 @@ pub fn run() {
   tauri::Builder::default()
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_fs::init())
-    .invoke_handler(tauri::generate_handler![get_cli_file_path])
+    .manage(project::Project::default())
+    .invoke_handler(tauri::generate_handler![
+      get_cli_file_path, project::save_document, project::set_project, project::trust_project,
+      project::recent_projects, project::resume_project,
+      project::cancel_search, project::search_project, project::start_terminal, project::terminal_input,
+      project::terminal_resize, project::close_terminal, project::project_git,
+      services::toolchain, services::select_python, services::project_scripts, services::run_project_task,
+      services::start_language, services::language_message
+    ])
     .setup(|app| {
       if cfg!(debug_assertions) {
         app.handle().plugin(

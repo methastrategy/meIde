@@ -1,7 +1,19 @@
 name: Build Windows studio release
 
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
+    inputs:
+      preview_tag:
+        description: Existing desktop-v…-preview.… tag on this commit. Leave empty to build only.
+        type: string
+        required: false
+      release_gates_passed:
+        description: Windows 10 and 11 workflows, data protection checks, and performance gates passed.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,12 +29,65 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm run desktop:prepare
       - run: npm test
       - run: npm run build
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml
-      - run: npm run desktop:build -- --no-bundle
+      - run: npm run desktop:build -- --bundles nsis
+      - name: Verify installer and create checksum
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem src-tauri/target/release/bundle/nsis -Filter '*-setup.exe' | Select-Object -First 1
+          if (-not $installer) { throw 'NSIS installer missing' }
+          $checksum = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -LiteralPath ($installer.FullName + '.sha256') -Value "$checksum  $($installer.Name)" -Encoding ascii
+          $installDir = Join-Path $env:RUNNER_TEMP 'meide-check'
+          $process = Start-Process -FilePath $installer.FullName -ArgumentList "/S /currentuser /D=$installDir" -Wait -PassThru -WindowStyle Hidden
+          if ($process.ExitCode -ne 0) { throw "Installer exited with $($process.ExitCode)" }
+          if (-not (Test-Path -LiteralPath (Join-Path $installDir 'meide.exe'))) { throw 'Installed editor missing' }
+          $rg = Join-Path $installDir 'bin/rg.exe'
+          if (-not (Test-Path -LiteralPath $rg)) { throw 'Bundled ripgrep missing' }
+          & $rg --version
+          if ($LASTEXITCODE -ne 0) { throw 'Bundled ripgrep did not run' }
+          $editor = Start-Process -FilePath (Join-Path $installDir 'meide.exe') -PassThru -WindowStyle Hidden
+          try {
+            if ($editor.WaitForExit(7000)) { throw "meIDE exited during startup with $($editor.ExitCode)" }
+          } finally {
+            if (-not $editor.HasExited) { Stop-Process -InputObject $editor }
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: meide-windows
-          path: src-tauri/target/release/meide.exe
+          path: |
+            src-tauri/target/release/bundle/nsis/*-setup.exe
+            src-tauri/target/release/bundle/nsis/*-setup.exe.sha256
           if-no-files-found: error
+
+  publish-preview:
+    if: github.event_name == 'workflow_dispatch' && inputs.release_gates_passed && inputs.preview_tag != ''
+    needs: windows
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: meide-windows
+          path: windows-preview
+      - name: Publish Windows preview
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW_TAG: ${{ inputs.preview_tag }}
+        run: |
+          $tag = $env:PREVIEW_TAG
+          if ($tag -cnotmatch '^desktop-v\d+\.\d+\.\d+-preview\.\d+$') { throw 'Invalid desktop preview tag.' }
+          $tagCommit = git rev-parse --verify "refs/tags/$tag^{commit}"
+          if ($LASTEXITCODE -ne 0 -or $tagCommit -ne $env:GITHUB_SHA) { throw 'The existing tag must point to the tested commit.' }
+          $assets = @(Get-ChildItem -LiteralPath windows-preview -File | Select-Object -ExpandProperty FullName)
+          if ($assets.Count -ne 2) { throw 'Expected the installer and its SHA-256 file.' }
+          gh release create $tag @assets --verify-tag --prerelease --latest=false --generate-notes
+          if ($LASTEXITCODE -ne 0) { throw 'GitHub did not create the prerelease.' }
