@@ -24,6 +24,7 @@ const env = {
   WEBVIEW2_USER_DATA_FOLDER: path.join(import.meta.dirname, 'test-webview'),
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=' + port + ' --enable-logging'
 };
+const recentProjects = path.join(process.env.LOCALAPPDATA, 'com.mecraft.meide', 'recent-folders.json');
 const projects = [
   { name: 'TypeScript', language: 'typescript', file: 'index.ts', call: [2,14], tasks: ['npm: start','npm: test'],
     files: {
@@ -110,9 +111,8 @@ async function shutdown(crash = false) {
   await delay(900);
 }
 
-async function nativeDialog(title, folder) {
+async function nativeDialog(title) {
   const args = ['-NoProfile','-STA','-File',path.join(import.meta.dirname,'native-dialog.ps1'),'-AppPid',String(child.pid),'-Dialog',title];
-  if (folder) args.push('-Folder', folder);
   await run(ps, args, {timeout:16000});
 }
 
@@ -125,9 +125,20 @@ async function search(marker) {
 }
 
 async function acceptance(project, folder) {
-  await page.locator('#meide-btn-open-folder').click();
-  await nativeDialog('Open Folder', folder);
-  await button('Trust workspace for tools').waitFor();
+  const recent = await fs.readFile(recentProjects, 'utf8').then(JSON.parse, error => {
+    if (error.code !== 'ENOENT') throw error;
+    return [];
+  });
+  await fs.mkdir(path.dirname(recentProjects), {recursive:true});
+  if (!recent.includes(folder)) await fs.writeFile(recentProjects, JSON.stringify([...recent, folder]));
+  await page.keyboard.press('Control+Shift+p');
+  await button('Recent: ' + folder).click();
+  try {
+    await button('Trust workspace for tools').waitFor({timeout:5000});
+  } catch (error) {
+    console.log(await page.evaluate(() => ({status:document.querySelector('#meide-status')?.textContent, trust:document.querySelector('#meide-workspace-mode')?.textContent, buttons:[...document.querySelectorAll('[data-open-id]')].map(x=>x.textContent.trim()).slice(0,6)})));
+    throw error;
+  }
   if (project.language === 'rust') await page.locator('[data-folder-path="src/"]').click();
   await fileButton(project.file).click();
   await editor().waitFor();
