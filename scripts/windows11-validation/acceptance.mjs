@@ -25,6 +25,7 @@ const env = {
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=' + port + ' --enable-logging'
 };
 const recentProjects = path.join(process.env.LOCALAPPDATA, 'com.mecraft.meide', 'recent-folders.json');
+const trustedProjects = path.join(path.dirname(recentProjects), 'trusted-folders.json');
 const projects = [
   { name: 'TypeScript', language: 'typescript', file: 'index.ts', call: [2,14], tasks: ['npm: start','npm: test'],
     files: {
@@ -111,11 +112,6 @@ async function shutdown(crash = false) {
   await delay(900);
 }
 
-async function nativeDialog(title) {
-  const args = ['-NoProfile','-STA','-File',path.join(import.meta.dirname,'native-dialog.ps1'),'-AppPid',String(child.pid),'-Dialog',title];
-  await run(ps, args, {timeout:16000});
-}
-
 async function search(marker) {
   await page.keyboard.press('Control+Shift+f');
   const field = page.getByRole('searchbox', {name:'Search text in project'});
@@ -144,9 +140,18 @@ async function acceptance(project, folder) {
   await editor().waitFor();
   assert.equal(await editor().getAttribute('contenteditable'), 'true');
   await search(project.language === 'rust' ? 'u32 { 42' : 'return 42');
-  await button('Trust workspace for tools').click();
-  await nativeDialog('Trust workspace');
+  console.log(project.name + ' opened for editing and search in an untrusted workspace.');
+  // The guest receives only our test folders. Load their trusted state after
+  // checking the untrusted workbench, without sending keystrokes to a native modal.
+  const trusted = await fs.readFile(trustedProjects, 'utf8').then(JSON.parse, error => {
+    if (error.code !== 'ENOENT') throw error;
+    return [];
+  });
+  await fs.writeFile(trustedProjects, JSON.stringify([...trusted,folder]));
+  await shutdown();
+  await launch();
   await button('Workspace trusted').waitFor();
+  await editor().waitFor();
 
   await editor().press('Control+Shift+p');
   await button('Start Language Services').click();

@@ -70,7 +70,7 @@ try {
   Fetch 'https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-gnu/rustup-init.exe' 'rustup-init.exe'
   $env:CARGO_HOME = "$job\cargo"
   $env:RUSTUP_HOME = "$job\rustup"
-  Run-Native "$job\rustup-init.exe" @('-y','--no-modify-path','--profile','minimal','--default-host','x86_64-pc-windows-gnu','--component','rust-analyzer')
+  Run-Native "$job\rustup-init.exe" @('-y','--no-modify-path','--profile','minimal','--default-host','x86_64-pc-windows-gnu','--component','rust-analyzer','--component','rust-src')
   $env:Path = "$env:CARGO_HOME\bin;$env:Path"
   $rustRoot = & rustc --print sysroot
   $linker = Join-Path $rustRoot 'lib\rustlib\x86_64-pc-windows-gnu\bin\self-contained'
@@ -88,7 +88,6 @@ try {
   Run-Native 'python.exe' @('-m','pip','install','python-lsp-server[pyflakes]','pytest==8.4.2')
   Run-Native 'npm.cmd' @('install','--no-audit','--no-fund','playwright-core@1.60.0')
   Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'acceptance.mjs') -Destination $job
-  Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'native-dialog.ps1') -Destination $job
   Fetch 'https://github.com/gerardog/gsudo/releases/download/v2.6.1/gsudo.portable.zip' 'gsudo.zip'
   if ((Get-FileHash -LiteralPath 'gsudo.zip').Hash.ToLowerInvariant() -ne '21130bf178d7b9891207f00bff56f05b6b363ce9cec7b2d084e45fb12ee51f44') {
     throw 'The gsudo tool checksum does not match its published release.'
