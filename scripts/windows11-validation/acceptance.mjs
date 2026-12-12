@@ -16,7 +16,7 @@ const run = promisify(execFile);
 const env = {
   ...process.env,
   WEBVIEW2_USER_DATA_FOLDER: path.join(import.meta.dirname, 'test-webview'),
-  WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=' + port
+  WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=' + port + ' --enable-logging'
 };
 const projects = [
   { name: 'TypeScript', language: 'typescript', file: 'index.ts', call: [2,14], tasks: ['npm: start','npm: test'],
@@ -62,11 +62,11 @@ const editor = () => page.locator('.cm-content[contenteditable=true]');
 const fileButton = name => page.locator('#meide-workspace-files-list [data-open-id][title$="' + name + '"]');
 
 async function launch() {
-  child = spawn(app, [], {env, stdio:'ignore', windowsHide:true});
-  for (let trial = 0; trial < 100; trial++) {
+  child = spawn(app, [], {env, cwd:path.dirname(app), stdio:['ignore','inherit','inherit']});
+  for (let trial = 0; trial < 260; trial++) {
     if (child.exitCode !== null) throw new Error('Application exited ' + child.exitCode);
     try {
-      if ((await fetch(url + '/json/version')).ok) {
+      if ((await fetch(url + '/json/version', {signal:AbortSignal.timeout(1200)})).ok) {
         browser = await chromium.connectOverCDP(url, {timeout:3000});
         const context = browser.contexts()[0];
         page = context.pages()[0] ?? await context.waitForEvent('page', { timeout:15000 });
@@ -79,6 +79,9 @@ async function launch() {
     }
     await delay(300);
   }
+  const snapshot = await run(ps, ['-NoProfile','-Command',
+    "Get-Process meide,msedgewebview2,explorer -ErrorAction SilentlyContinue | Select-Object Id,ProcessName,SessionId,MainWindowTitle | Format-Table"]).catch(() => null);
+  if (snapshot) console.log(snapshot.stdout);
   throw new Error('WebView2 did not start');
 }
 

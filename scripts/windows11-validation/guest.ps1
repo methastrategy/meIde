@@ -21,6 +21,14 @@ try {
   $version = $os | Select-Object Caption, BuildNumber, OSArchitecture | ConvertTo-Json
   Write-Host $version
   if ($os.Caption -notlike '*Windows 11*' -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -or $os.ProductType -ne 1) { throw 'Expected Windows 11 x64 client.' }
+  $session = [Diagnostics.Process]::GetCurrentProcess().SessionId
+  $desktop = $null
+  for ($attempt = 0; $attempt -lt 50 -and -not $desktop; $attempt++) {
+    $desktop = Get-Process explorer -ErrorAction SilentlyContinue | Where-Object SessionId -EQ $session | Select-Object -First 1
+    if (-not $desktop) { Start-Sleep -Seconds 3 }
+  }
+  if (-not $desktop -or $session -eq 0) { throw "Windows Explorer did not start in interactive session $session." }
+  Write-Host "Windows Explorer is running in session $session."
   $ready = $false
   for ($attempt = 0; $attempt -lt 35 -and -not $ready; $attempt++) {
     try {
@@ -45,6 +53,8 @@ try {
   $setup = Start-Process -FilePath $installer -ArgumentList "/S /currentuser /D=$install" -Wait -PassThru -WindowStyle Hidden
   if ($setup.ExitCode -ne 0 -or -not (Test-Path "$install\meide.exe")) { throw 'The clean NSIS install failed.' }
   Run-Native "$install\bin\rg.exe" @('--version')
+  $webview = Join-Path ${env:ProgramFiles(x86)} 'Microsoft\EdgeWebView\Application'
+  Get-ChildItem -LiteralPath $webview -ErrorAction SilentlyContinue | Select-Object Name
   Copy-Item -LiteralPath $log -Destination (Join-Path $share 'test.log') -Force
 
   Fetch 'https://nodejs.org/dist/v24.13.0/node-v24.13.0-win-x64.zip' 'node.zip'
@@ -83,6 +93,8 @@ try {
   $final = 'PASS'
 } catch {
   Write-Host ($_ | Out-String)
+  Get-Process meide,msedgewebview2,explorer -ErrorAction SilentlyContinue |
+    Select-Object Id,ProcessName,SessionId,MainWindowTitle | Format-Table
 } finally {
   Stop-Transcript
   for ($attempt = 0; $attempt -lt 20; $attempt++) {
