@@ -127,6 +127,9 @@ async function runTask(task) {
     const exit = log.getByText(/^Exit: /);
     await exit.waitFor({timeout:90000});
     assert.equal(await exit.innerText(),'Exit: 0');
+    if (task === 'cargo run') assert.match(await log.innerText(), /^42\s*$/m);
+    if (task === 'cargo check') assert.match(await log.innerText(), /Finished .*profile/);
+    if (task === 'cargo test') assert.match(await log.innerText(), /test result: ok\. 1 passed/);
   } catch (error) {
     console.log(task + ' output:', await log.innerText());
     console.log(task + ' status:', await page.locator('#meide-status').innerText());

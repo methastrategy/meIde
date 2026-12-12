@@ -97,12 +97,6 @@ try {
       Run-Native 'cargo.exe' @('run','--manifest-path',$manifest)
     }
   }
-  Fetch 'https://github.com/rust-lang/rust-analyzer/releases/download/2026-12-07/rust-analyzer-x86_64-pc-windows-msvc.zip' 'rust-analyzer.zip'
-  if ((Get-FileHash -LiteralPath 'rust-analyzer.zip').Hash.ToLowerInvariant() -ne 'd64c934956b50792f121edc8286c1995c8d54ab127de6c061b6e5ded99a18fe5') {
-    throw 'The rust-analyzer tool checksum does not match its published release.'
-  }
-  Expand-Archive -LiteralPath 'rust-analyzer.zip' -DestinationPath 'rust-analyzer'
-  $env:Path = "$job\rust-analyzer;$env:Path"
   Run-Native 'node.exe' @('--version')
   Run-Native 'python.exe' @('--version')
   Run-Native 'cargo.exe' @('--version')
