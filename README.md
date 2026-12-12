@@ -2,6 +2,8 @@
 
 meIDE is a local code editor and project workspace for Windows.
 
+Download [meIDE v1.1 Public Preview](https://github.com/methastrategy/meIde/releases/tag/v1.1) for Windows x64. The release includes the NSIS installer and its SHA-256 checksum.
+
 See the [Windows Preview blueprint](docs/BLUEPRINT.md) for the development order and release criteria.
 
 Open a folder to browse and edit its files immediately. Workspace Trust controls launching development tools. The tabbed editor supports syntax highlighting, undo, code folding, find and replace, a minimap, sticky Markdown headings, and a live Markdown preview.
@@ -33,6 +35,8 @@ On Windows, **Project Tools** groups project search, PowerShell, tasks, Git, and
 | Rust | Install Rust with rustup. Add `rust-analyzer` and `rust-src` to the active toolchain. | Open a Cargo project. Choose **cargo run**, **cargo check**, or **cargo test** under Tasks. |
 
 Use **Start Language Services** from the command palette on an open source file. Install Git for Windows and add it to PATH to use the Git tab.
+
+If the Windows GNU linker rejects a project path with non-ASCII characters, set Cargo's `CARGO_TARGET_DIR` to an ASCII-only directory. The project files can stay in their original folder.
 
 The Windows app opens UTF-8 text files and writes edits back to the original path. Saving a new file opens the Windows Save dialog.
 

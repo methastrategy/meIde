@@ -1,5 +1,6 @@
 import './styles.css';
 import './workbench.css';
+import { version as appVersion } from '../package.json';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import { basename } from '@tauri-apps/api/path';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -1728,7 +1729,7 @@ console.log(describeWorkspace(workspace));
     this.steamUpdateSubstatus = 'https://registry.mecrafts.dev (Mirror 1)';
     this.steamUpdateSpeed = '1.8 MB/s';
     this.steamUpdateLogs = [
-      `[${new Date().toLocaleTimeString()}] Initializing meIDE Steam-Class Auto-Updater v1.0.0`,
+      `[${new Date().toLocaleTimeString()}] Initializing meIDE Steam-Class Auto-Updater v${appVersion}`,
       `[${new Date().toLocaleTimeString()}] Target runtime: Native Windows x64 In-Device RAM`,
     ];
     this.render();
@@ -1748,7 +1749,7 @@ console.log(describeWorkspace(workspace));
         let info: SoftwareUpdateInfo | null = null;
         try {
           const checkPromise = checkSoftwareUpdate({
-            currentVersion: '1.0.0',
+            currentVersion: appVersion,
             appId: 'meide',
             force: options.force ?? true,
           });
@@ -1952,7 +1953,7 @@ console.log(describeWorkspace(workspace));
         '  RAM Usage:       ~34.2 MB'
       );
     } else if (lower === 'version') {
-      this.terminalHistory.push('meIDE v1.0.0 (x64-windows) [MIT Open-Source]');
+      this.terminalHistory.push(`meIDE v${appVersion} (x64-windows) [MIT Open-Source]`);
     } else if (lower === 'ls' || lower === 'dir') {
       this.ideFiles.forEach(f => {
         this.terminalHistory.push(`  ${f.name.padEnd(20)} (${f.language}, ${f.content.length} bytes)`);

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       preview_tag:
-        description: Existing desktop-v…-preview.… tag on this commit. Leave empty to build only.
+        description: Existing desktop release tag on this commit. Leave empty to build only.
         type: string
         required: false
       release_gates_passed:
@@ -39,17 +39,22 @@ jobs:
         run: |
           $installer = Get-ChildItem src-tauri/target/release/bundle/nsis -Filter '*-setup.exe' | Select-Object -First 1
           if (-not $installer) { throw 'NSIS installer missing' }
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $bundleVersion = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ($bundleVersion -ne $version -or $installer.Name -ne "meIDE_${version}_x64-setup.exe") { throw 'Installer version mismatch.' }
           $checksum = (Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           Set-Content -LiteralPath ($installer.FullName + '.sha256') -Value "$checksum  $($installer.Name)" -Encoding ascii
           $installDir = Join-Path $env:RUNNER_TEMP 'meide-check'
           $process = Start-Process -FilePath $installer.FullName -ArgumentList "/S /currentuser /D=$installDir" -Wait -PassThru -WindowStyle Hidden
           if ($process.ExitCode -ne 0) { throw "Installer exited with $($process.ExitCode)" }
-          if (-not (Test-Path -LiteralPath (Join-Path $installDir 'meide.exe'))) { throw 'Installed editor missing' }
+          $installedEditor = Get-Item -LiteralPath (Join-Path $installDir 'meide.exe')
+          $productVersion = $installedEditor.VersionInfo
+          if ("$($productVersion.ProductMajorPart).$($productVersion.ProductMinorPart).$($productVersion.ProductBuildPart)" -ne $version) { throw 'Installed editor version mismatch.' }
           $rg = Join-Path $installDir 'bin/rg.exe'
           if (-not (Test-Path -LiteralPath $rg)) { throw 'Bundled ripgrep missing' }
           & $rg --version
           if ($LASTEXITCODE -ne 0) { throw 'Bundled ripgrep did not run' }
-          $editor = Start-Process -FilePath (Join-Path $installDir 'meide.exe') -PassThru -WindowStyle Hidden
+          $editor = Start-Process -FilePath $installedEditor.FullName -PassThru -WindowStyle Hidden
           try {
             if ($editor.WaitForExit(7000)) { throw "meIDE exited during startup with $($editor.ExitCode)" }
           } finally {
@@ -84,7 +89,11 @@ jobs:
           PREVIEW_TAG: ${{ inputs.preview_tag }}
         run: |
           $tag = $env:PREVIEW_TAG
-          if ($tag -cnotmatch '^desktop-v\d+\.\d+\.\d+-preview\.\d+$') { throw 'Invalid desktop preview tag.' }
+          if ($tag -cnotmatch '^(?:v\d+\.\d+(?:\.\d+)?|desktop-v\d+\.\d+\.\d+-preview\.\d+)$') { throw 'Invalid desktop preview tag.' }
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $tagVersion = $tag -creplace '^desktop-v|^v|-preview\.\d+$', ''
+          if ($tagVersion -match '^\d+\.\d+$') { $tagVersion += '.0' }
+          if ($tagVersion -ne $version) { throw 'Preview tag does not match the app version.' }
           $tagCommit = git rev-parse --verify "refs/tags/$tag^{commit}"
           if ($LASTEXITCODE -ne 0 -or $tagCommit -ne $env:GITHUB_SHA) { throw 'The existing tag must point to the tested commit.' }
           $assets = @(Get-ChildItem -LiteralPath windows-preview -File | Select-Object -ExpandProperty FullName)
