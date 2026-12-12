@@ -153,9 +153,26 @@ async function acceptance(project, folder) {
   await button('Workspace trusted').waitFor();
   await editor().waitFor();
 
-  await editor().press('Control+Shift+p');
-  await button('Start Language Services').click();
-  await page.getByText(project.language + ' language server ready.', {exact:true}).waitFor();
+  if (project.language === 'rust') {
+    const rust = await run('rust-analyzer.exe', ['--version'], {encoding:'utf8',timeout:20000});
+    console.log('Rust analyzer in the desktop environment:', rust.stdout.trim());
+    await button('Tasks').click();
+    await button('cargo check').click();
+    await page.getByText('Exit: 0', {exact:true}).waitFor({timeout:90000});
+    console.log('Rust cargo check passed before starting its language server');
+  }
+  const ready = page.getByText(project.language + ' language server ready.', {exact:true});
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await editor().press('Control+Shift+p');
+    await button('Start Language Services').click();
+    try {
+      await ready.waitFor({timeout:12000});
+      break;
+    } catch (error) {
+      console.log(project.name + ' language server status:', await page.locator('#meide-status').innerText());
+      if (attempt === 2) throw error;
+    }
+  }
   await editor().press('Control+Home');
   for (let row = 1; row < project.call[0]; row++) await editor().press('ArrowDown');
   await editor().press('Home');
