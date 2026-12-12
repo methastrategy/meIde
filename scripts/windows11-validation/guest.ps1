@@ -1,0 +1,78 @@
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+$share = '\\host.lan\Data'
+$job = Join-Path $env:LOCALAPPDATA 'meIDE-validation'
+New-Item -ItemType Directory -Force -Path $job | Out-Null
+$log = Join-Path $job 'test.log'
+$fixture = Join-Path $job ('Project ' + [char]0x0E44 + [char]0x0E17 + [char]0x0E22)
+$final = 'FAIL'
+function Run-Native {
+  param([string]$Executable, [string[]]$Arguments)
+  & $Executable @Arguments
+  if ($LASTEXITCODE -ne 0) { throw "$Executable exited $LASTEXITCODE" }
+}
+function Fetch([string]$Url, [string]$File) {
+  Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $File
+}
+Start-Transcript -Path $log
+try {
+  Set-Location $job
+  $os = Get-CimInstance Win32_OperatingSystem
+  $os | Select-Object Caption, BuildNumber, OSArchitecture | ConvertTo-Json
+  if ($os.Caption -notlike '*Windows 11*' -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64' -or $os.ProductType -ne 1) { throw 'Expected Windows 11 x64 client.' }
+  $installer = Join-Path $PSScriptRoot 'meide-setup.exe'
+  $expected = (Get-Content (Join-Path $PSScriptRoot 'meide-setup.exe.sha256')).Split(' ')[0]
+  if ((Get-FileHash -LiteralPath $installer).Hash.ToLowerInvariant() -ne $expected) { throw 'Installer checksum mismatch.' }
+  $install = Join-Path $job 'app'
+  $setup = Start-Process -FilePath $installer -ArgumentList "/S /currentuser /D=$install" -Wait -PassThru -WindowStyle Hidden
+  if ($setup.ExitCode -ne 0 -or -not (Test-Path "$install\meide.exe")) { throw 'The clean NSIS install failed.' }
+  Run-Native "$install\bin\rg.exe" @('--version')
+
+  Fetch 'https://nodejs.org/dist/v24.13.0/node-v24.13.0-win-x64.zip' 'node.zip'
+  Expand-Archive -LiteralPath 'node.zip' -DestinationPath 'tools'
+  $env:Path = "$job\tools\node-v24.13.0-win-x64;$env:Path"
+  Fetch 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe' 'python.exe'
+  $py = Start-Process -FilePath "$job\python.exe" -ArgumentList "/quiet InstallAllUsers=0 TargetDir=$job\python Include_test=0 PrependPath=0" -Wait -PassThru -WindowStyle Hidden
+  if ($py.ExitCode -ne 0) { throw "Python installer exited $($py.ExitCode)" }
+  $env:Path = "$job\python;$env:Path"
+  Fetch 'https://github.com/git-for-windows/git/releases/download/v2.53.0.windows.1/MinGit-2.53.0-64-bit.zip' 'git.zip'
+  Expand-Archive -LiteralPath 'git.zip' -DestinationPath 'git'
+  $env:Path = "$job\git\cmd;$env:Path"
+  Fetch 'https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-gnu/rustup-init.exe' 'rustup-init.exe'
+  $env:CARGO_HOME = "$job\cargo"
+  $env:RUSTUP_HOME = "$job\rustup"
+  Run-Native "$job\rustup-init.exe" @('-y','--no-modify-path','--profile','minimal','--default-host','x86_64-pc-windows-gnu','--component','rust-analyzer')
+  $env:Path = "$env:CARGO_HOME\bin;$env:Path"
+  $rustRoot = & rustc --print sysroot
+  $linker = Join-Path $rustRoot 'lib\rustlib\x86_64-pc-windows-gnu\bin\self-contained'
+  $env:Path = "$linker;$env:Path"
+  if (Test-Path "$linker\x86_64-w64-mingw32-gcc.exe") {
+    $env:CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER = "$linker\x86_64-w64-mingw32-gcc.exe"
+  }
+  Run-Native 'node.exe' @('--version')
+  Run-Native 'python.exe' @('--version')
+  Run-Native 'cargo.exe' @('--version')
+  Run-Native 'rust-analyzer.exe' @('--version')
+  Run-Native 'git.exe' @('--version')
+  Run-Native 'npm.cmd' @('install','--global','--prefix',"$job\npm-tools",'typescript@5.9.3','typescript-language-server@5.1.3')
+  $env:Path = "$job\npm-tools;$env:Path"
+  Run-Native 'python.exe' @('-m','pip','install','python-lsp-server[pyflakes]','pytest==8.4.2')
+  Run-Native 'npm.cmd' @('install','--no-audit','--no-fund','playwright-core@1.60.0')
+  Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'acceptance.mjs') -Destination $job
+  Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'native-dialog.ps1') -Destination $job
+  Run-Native 'node.exe' @('acceptance.mjs',"$install\meide.exe",$fixture)
+  $final = 'PASS'
+} catch {
+  Write-Host ($_ | Out-String)
+} finally {
+  Stop-Transcript
+  for ($attempt = 0; $attempt -lt 20; $attempt++) {
+    try {
+      Copy-Item -LiteralPath $log -Destination (Join-Path $share 'test.log') -Force -ErrorAction Stop
+      Set-Content -LiteralPath (Join-Path $share 'result.txt') -Value $final -Encoding ascii -ErrorAction Stop
+      break
+    } catch {
+      Start-Sleep -Seconds 3
+    }
+  }
+}

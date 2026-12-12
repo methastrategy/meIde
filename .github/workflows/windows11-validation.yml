@@ -1,0 +1,65 @@
+name: Validate meIDE on Windows 11 x64
+on:
+  push:
+    branches: [validate/windows-11-x64]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  windows-eleven:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 42
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check guest runtime
+        run: |
+          test -c /dev/kvm
+          test -c /dev/net/tun
+          df -h / /mnt
+          test "$(df -Pm /mnt | awk 'NR==2 {print $4}')" -ge 35000
+      - uses: actions/download-artifact@v4
+        with:
+          name: meide-windows
+          run-id: 48951907621
+          github-token: ${{ github.token }}
+          path: installer
+      - name: Run tests in Windows 11 Enterprise evaluation x64
+        run: |
+          (cd installer && sha256sum -c ./*.sha256)
+          sudo install -d -o "$(id -u)" -g "$(id -g)" /mnt/meide-validation/{storage,results,oem}
+          chmod 0750 /mnt/meide-validation/results
+          cp -r scripts/windows11-validation/. /mnt/meide-validation/oem/
+          cp installer/*-setup.exe /mnt/meide-validation/oem/meide-setup.exe
+          cp installer/*.sha256 /mnt/meide-validation/oem/meide-setup.exe.sha256
+          docker run --detach --name meide-win11 \
+            --device=/dev/kvm --device=/dev/net/tun --cap-add NET_ADMIN \
+            -e VERSION=11e -e CPU_CORES=4 -e RAM_SIZE=8G -e DISK_SIZE=64G \
+            -v /mnt/meide-validation/storage:/storage \
+            -v /mnt/meide-validation/oem:/oem \
+            -v /mnt/meide-validation/results:/shared \
+            ghcr.io/dockur/windows@sha256:59f8bed19cfd49cf1701debe34f9df6311e61a4e2ae68aa9f41206e2184e31cc
+          for attempt in $(seq 1 105); do
+            if [ -f /mnt/meide-validation/results/result.txt ]; then
+              cat /mnt/meide-validation/results/test.log
+              grep -q '^PASS' /mnt/meide-validation/results/result.txt
+              exit
+            fi
+            if [ "$(docker inspect -f '{{.State.Running}}' meide-win11)" != 'true' ]; then
+              exit 1
+            fi
+            sleep 20
+          done
+          exit 1
+      - name: Print guest diagnostics
+        if: always()
+        run: |
+          if docker inspect meide-win11 >/dev/null 2>&1; then
+            docker logs --tail 120 meide-win11
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows11-acceptance-evidence
+          path: /mnt/meide-validation/results
