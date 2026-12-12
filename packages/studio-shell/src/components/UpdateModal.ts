@@ -46,7 +46,7 @@ export class UpdateModal {
             <span class="modal-icon">🔄</span>
             <div>
               <h2 class="modal-title" id="update-dialog-title">อัปเดตเวอร์ชันใหม่ (Software Update)</h2>
-              <p class="modal-subtitle">meApp One-Click In-App Binary Updater</p>
+              <p class="modal-subtitle">meApps One-Click In-App Binary Updater</p>
             </div>
           </div>
           <button type="button" class="modal-close-btn" id="btn-close-update-x" aria-label="Close">✕</button>

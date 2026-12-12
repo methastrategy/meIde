@@ -83,15 +83,15 @@ export class DesktopGoogleAuthModal {
         </button>
 
         <div class="desktop-auth-signup-box" style="margin-top:14px; padding:12px 14px; background:rgba(255,255,255,0.03); border:1px dashed rgba(255,255,255,0.15); border-radius:10px; text-align:center;">
-          <span style="font-size:12px; color:#94a3b8; display:block; margin-bottom:4px;">${isTh ? 'ยังไม่มีบัญชี meApp หรือต้องการสร้างบัญชีใหม่?' : "Don't have an account or need to register?"}</span>
-          <a href="https://mecrafts.vercel.app/auth?action=signup&source=desktop" target="_blank" class="btn-desktop-web-link" id="studio-link-web-signup" style="color:#d4af37; font-size:13px; font-weight:600; text-decoration:none;">
+          <span style="font-size:12px; color:#94a3b8; display:block; margin-bottom:4px;">${isTh ? 'ยังไม่มีบัญชี meApps หรือต้องการสร้างบัญชีใหม่?' : "Don't have an account or need to register?"}</span>
+          <a href="https://meapps.vercel.app/auth?action=signup&source=desktop" target="_blank" class="btn-desktop-web-link" id="studio-link-web-signup" style="color:#d4af37; font-size:13px; font-weight:600; text-decoration:none;">
             ${isTh ? 'สมัครสมาชิกบนเว็บพอร์ทัล (Web Portal) →' : 'Register on Web Portal →'}
           </a>
         </div>
 
         <div class="auth-sync-desktop-box" style="margin-top:12px;">
           <button type="button" class="btn-toggle-sync-import" id="studio-btn-toggle-sync" style="background:transparent; border:none; color:#818cf8; font-size:12px; cursor:pointer;">
-            ${this.showSyncImport ? (isTh ? '▲ ซ่อนช่องกรอกรหัสจากเว็บ' : '▲ Hide Web Sync Input') : (isTh ? '📥 หรือวางรหัสเชื่อมต่อจาก meApp Web' : '📥 Or Paste Sync Code from meApp Web')}
+            ${this.showSyncImport ? (isTh ? '▲ ซ่อนช่องกรอกรหัสจากเว็บ' : '▲ Hide Web Sync Input') : (isTh ? '📥 หรือวางรหัสเชื่อมต่อจาก meApps Web' : '📥 Or Paste Sync Code from meApps Web')}
           </button>
           <div id="studio-sync-drawer" style="${this.showSyncImport ? 'margin-top:8px; display:flex; gap:6px;' : 'display:none;'}">
             <input type="text" id="studio-input-sync" placeholder="MC3.xxx..." style="flex:1; background:rgba(0,0,0,0.5); border:1px solid #334155; color:#ffffff; padding:6px 10px; border-radius:6px; font-size:11px;" />

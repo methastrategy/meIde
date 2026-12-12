@@ -379,7 +379,7 @@ console.log(describeWorkspace(workspace));
       name: 'notes.txt',
       path: '/workspace/notes.txt',
       language: 'plaintext',
-      content: `meIDE Project Notes:\n- Dedicated Standalone AI IDE\n- Connected with meApp Suite Hub\n- 18 Creative Studios Integration\n`,
+      content: `meIDE Project Notes:\n- Dedicated Standalone AI IDE\n- Connected with meApps Suite Hub\n- 18 Creative Studios Integration\n`,
       isDirty: false,
     },
   ];
@@ -449,7 +449,7 @@ console.log(describeWorkspace(workspace));
   public isSteamUpdating: boolean = false;
   public steamUpdateProgress: number = 0;
   public steamUpdateStatus: string = 'Checking for updates...';
-  public steamUpdateSubstatus: string = 'Connecting to meApp Package Registry...';
+  public steamUpdateSubstatus: string = 'Connecting to meApps Package Registry...';
   public steamUpdateSpeed: string = '1.8 MB/s';
   public steamUpdateStep: number = 1;
   public steamUpdateLogs: string[] = [];
@@ -676,7 +676,7 @@ console.log(describeWorkspace(workspace));
               <summary aria-label="${text('More actions', 'คำสั่งเพิ่มเติม')}">···</summary>
               <div class="ide-settings-menu">
                 <button type="button" id="meide-btn-lang">${this.lang === 'th' ? 'English' : 'ภาษาไทย'}</button>
-                <button type="button" id="meide-btn-auth">${text('meApp Account', 'บัญชี meApp')}</button>
+                <button type="button" id="meide-btn-auth">${text('meApps Account', 'บัญชี meApps')}</button>
               </div>
             </details>
             <input type="file" id="meide-folder-input" webkitdirectory directory hidden />
@@ -1725,7 +1725,7 @@ console.log(describeWorkspace(workspace));
     this.isSteamUpdating = true;
     this.steamUpdateProgress = 8;
     this.steamUpdateStep = 1;
-    this.steamUpdateStatus = this.lang === 'th' ? 'กำลังเชื่อมต่อไปยังศูนย์อัปเดต meIDE...' : 'Connecting to meApp Package Registry...';
+    this.steamUpdateStatus = this.lang === 'th' ? 'กำลังเชื่อมต่อไปยังศูนย์อัปเดต meIDE...' : 'Connecting to meApps Package Registry...';
     this.steamUpdateSubstatus = 'https://registry.mecrafts.dev (Mirror 1)';
     this.steamUpdateSpeed = '1.8 MB/s';
     this.steamUpdateLogs = [
@@ -1818,7 +1818,7 @@ console.log(describeWorkspace(workspace));
           <div class="steam-splash-title-area">
             <div class="steam-splash-brand">
               <span>●</span>
-              <span>meApp Steam-Class Engine</span>
+              <span>meApps Steam-Class Engine</span>
             </div>
             <h2 class="steam-splash-title">${isTh ? 'กำลังอัปเดตระบบ meIDE...' : 'Updating meIDE Studio...'}</h2>
           </div>
@@ -1881,8 +1881,8 @@ console.log(describeWorkspace(workspace));
         </button>
 
         <div class="desktop-auth-signup-box" style="margin-top: 14px; padding: 12px 14px; background: rgba(255, 255, 255, 0.03); border: 1px dashed rgba(255, 255, 255, 0.15); border-radius: 10px; text-align: center;">
-          <span style="font-size: 12px; color: #94a3b8; display: block; margin-bottom: 4px;">${isTh ? 'ยังไม่มีบัญชี meApp หรือต้องการสมัครสมาชิกใหม่?' : "Don't have an account or need to register?"}</span>
-          <a href="https://mecrafts.vercel.app/auth?action=signup&source=desktop" target="_blank" class="btn-desktop-web-link" id="modal-link-web-signup" style="color: #d4af37; font-size: 13px; font-weight: 600; text-decoration: none;">
+          <span style="font-size: 12px; color: #94a3b8; display: block; margin-bottom: 4px;">${isTh ? 'ยังไม่มีบัญชี meApps หรือต้องการสมัครสมาชิกใหม่?' : "Don't have an account or need to register?"}</span>
+          <a href="https://meapps.vercel.app/auth?action=signup&source=desktop" target="_blank" class="btn-desktop-web-link" id="modal-link-web-signup" style="color: #d4af37; font-size: 13px; font-weight: 600; text-decoration: none;">
             <span>${isTh ? 'ไปยังหน้าเว็บเพื่อสมัครสมาชิก →' : 'Register on Web Portal →'}</span>
           </a>
         </div>
@@ -1891,7 +1891,7 @@ console.log(describeWorkspace(workspace));
           <button type="button" class="btn-toggle-sync-import" id="btn-toggle-sync-import" style="background: transparent; border: none; color: #818cf8; font-size: 12px; cursor: pointer;">
             ${this.showSyncImport 
               ? (isTh ? '▲ ซ่อนช่องกรอกรหัสจากเว็บ' : '▲ Hide Web Sync Input') 
-              : (isTh ? '📥 หรือวางรหัสเชื่อมต่อจาก meApp Web' : '📥 Or Paste Sync Code from meApp Web')}
+              : (isTh ? '📥 หรือวางรหัสเชื่อมต่อจาก meApps Web' : '📥 Or Paste Sync Code from meApps Web')}
           </button>
           <div id="sync-import-drawer" style="${this.showSyncImport ? 'margin-top: 8px; display: flex; gap: 6px;' : 'display: none;'}">
             <input type="text" id="input-sync-code" placeholder="MC3.xxx..." style="flex: 1; background: rgba(0, 0, 0, 0.5); border: 1px solid #334155; color: #ffffff; padding: 6px 10px; border-radius: 6px; font-size: 11px;" />

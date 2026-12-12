@@ -149,12 +149,12 @@ Here is a test paragraph.
 
 <script>stealEverything()</script>
 <img src="bad.jpg" onerror="alert(document.domain)">
-[Harmless Link](https://mecrafts.vercel.app)
+[Harmless Link](https://meapps.vercel.app)
 [Evil Link](javascript:alert("XSS"))
 `;
       const html = renderMarkdownHtml(maliciousMd);
       expect(html).toContain('Document Title');
-      expect(html).toContain('https://mecrafts.vercel.app');
+      expect(html).toContain('https://meapps.vercel.app');
       expect(html).not.toContain('stealEverything()');
       expect(html).not.toContain('onerror=');
       expect(html).not.toContain('href="javascript:');
