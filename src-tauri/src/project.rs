@@ -423,8 +423,14 @@ pub(crate) fn command(program: impl AsRef<Path>, directory: &Path) -> Command {
 pub(crate) fn find_program(name: &str, root: &Path) -> Option<PathBuf> {
     std::env::split_paths(&std::env::var_os("PATH")?)
         .filter(|dir| dir.is_absolute())
-        .filter_map(|dir| dunce::canonicalize(dir.join(name)).ok())
-        .find(|file| file.is_file() && !file.starts_with(root))
+        .filter_map(|dir| dunce::canonicalize(dir).ok())
+        .filter(|dir| !dir.starts_with(root))
+        .map(|dir| dir.join(name))
+        // rustup and other executable shims use the invoked name to choose a tool.
+        .find(|entry| {
+            dunce::canonicalize(entry)
+                .is_ok_and(|target| target.is_file() && !target.starts_with(root))
+        })
 }
 
 #[derive(Clone, Serialize)]
