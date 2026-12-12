@@ -51,7 +51,7 @@ export class SteamStartupSplash {
     this.isUpdating = true;
     this.progress = 8;
     this.step = 1;
-    this.status = isTh ? `กำลังเชื่อมต่อไปยังศูนย์อัปเดต ${this.options.appName}...` : `Connecting to meCraft Package Registry...`;
+    this.status = isTh ? `กำลังเชื่อมต่อไปยังศูนย์อัปเดต ${this.options.appName}...` : `Connecting to meApp Package Registry...`;
     this.substatus = 'https://registry.mecrafts.dev (Mirror 1)';
     this.speed = '1.8 MB/s';
     this.logs = [
@@ -145,7 +145,7 @@ export class SteamStartupSplash {
           <div class="steam-splash-title-area">
             <div class="steam-splash-brand">
               <span>●</span>
-              <span>meCraft Steam-Class Engine</span>
+              <span>meApp Steam-Class Engine</span>
             </div>
             <h2 class="steam-splash-title">${isTh ? `กำลังอัปเดต ${this.options.appName}...` : `Updating ${this.options.appName}...`}</h2>
           </div>

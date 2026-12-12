@@ -1,7 +1,7 @@
 # @mecraft/ui-tokens
 
 > **Neue Klasse Luxury Dark Studio Design Tokens & CSS Architecture**  
-> *Category: SHARED PACKAGE · Status: Stable v1.0.0 · Suite: meCraft*
+> *Category: SHARED PACKAGE · Status: Stable v1.0.0 · Suite: meApp*
 
 ---
 

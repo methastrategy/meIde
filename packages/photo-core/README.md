@@ -1,7 +1,7 @@
 # @mecraft/photo-core
 
 > **High-Performance 4-Point Homography, Otsu Binarizer & Computer Vision Pipeline**  
-> *Category: SHARED PACKAGE · Status: Stable v1.0.0 · Suite: meCraft*
+> *Category: SHARED PACKAGE · Status: Stable v1.0.0 · Suite: meApp*
 
 ---
 
