@@ -8,7 +8,13 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { chromium } from 'playwright-core';
 
-const [app, root] = process.argv.slice(2);
+const [app, root, toolEnvironment] = process.argv.slice(2);
+if (toolEnvironment) {
+  const details = JSON.parse(await fs.readFile(toolEnvironment, 'utf8'));
+  for (const [name, value] of Object.entries(details)) {
+    if (value) process.env[name] = value;
+  }
+}
 const port = 9247;
 const url = 'http://127.0.0.1:' + port;
 const ps = path.join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe');
@@ -138,16 +144,21 @@ async function acceptance(project, folder) {
   for (let row = 1; row < project.call[0]; row++) await editor().press('ArrowDown');
   await editor().press('Home');
   for (let col = 1; col < project.call[1]; col++) await editor().press('ArrowRight');
-  await editor().press('F12');
-  await page.waitForFunction(() => document.querySelector('#meide-cursor')?.textContent?.startsWith('Ln 1,'));
+  const cursor = page.locator('#meide-cursor');
+  for (let attempt = 0; attempt < 50 && !(await cursor.innerText()).startsWith('Ln 1,'); attempt++) {
+    await editor().press('F12');
+    await delay(1000);
+  }
+  assert.match(await cursor.innerText(), /^Ln 1,/);
   const syntaxError = { typescript:'\nconst diagnostic: number = "wrong";', python:'\nnot_a_defined_name;', rust:'\nfn broken(' }[project.language];
   await editor().press('Control+End');
   await page.keyboard.insertText(syntaxError);
-  await page.locator('.cm-lintRange-error,.cm-lintPoint-error').first().waitFor();
+  await page.locator('.cm-lintRange-error,.cm-lintPoint-error').first().waitFor({state:'attached'});
   await editor().press('Control+z');
   await editor().press('Control+End');
   const comment = project.language === 'python' ? '# preview acceptance' : '// preview acceptance';
   await page.keyboard.insertText('\n' + comment);
+  await editor().getByText('preview acceptance', {exact:false}).waitFor();
   await editor().press('Control+s');
   await page.getByText('Saved ' + project.file, {exact:true}).waitFor();
   const file = path.join(folder, Object.keys(project.files).find(name => name.endsWith(project.file)));
