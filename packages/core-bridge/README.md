@@ -1,12 +1,12 @@
 # @mecraft/core-bridge
 
 > **Universal IPC, ClipBus Bus, File I/O & Thai Localization Core Engine**  
-> *Category: SHARED PACKAGE · Status: Stable v1.0.0 · Suite: meApp*
+> *Category: SHARED PACKAGE · Status: Stable v1.0.0 · Suite: meApps*
 
 ---
 
 ## 📌 Overview
-`@mecraft/core-bridge` provides the universal hardware, file system, IPC, and localization abstraction layer shared across all 15 meApp applications.
+`@mecraft/core-bridge` provides the universal hardware, file system, IPC, and localization abstraction layer shared across all 15 meApps applications.
 
 ### Key Capabilities:
 1. **Universal Launcher Bridge:** Adapts seamlessly between Tauri v2 desktop IPC (`invoke`) and browser web fallbacks.

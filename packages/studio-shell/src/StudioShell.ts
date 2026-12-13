@@ -1,6 +1,6 @@
 /**
  * @file StudioShell.ts
- * Master Orchestrator Component for meApp Creative & Document Studios
+ * Master Orchestrator Component for meApps Creative & Document Studios
  */
 
 import type { StudioShellConfig, ToastOptions, ModalOptions } from './types.js';
