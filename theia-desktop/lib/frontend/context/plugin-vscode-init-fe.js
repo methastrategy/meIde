@@ -1,0 +1,1 @@
+(()=>{var e=self;e.exports={};var o=()=>(e[e.frontendModuleName]||(e[e.frontendModuleName]={}),e[e.frontendModuleName]);Object.defineProperty(e.exports,"activate",{set:t=>o().activate=t});Object.defineProperty(e.exports,"deactivate",{set:t=>o().deactivate=t});e.require=t=>{if(t==="vscode")return e.theia._empty};})();
