@@ -191,7 +191,7 @@ describe('meIDE Standalone AI IDE Engine Suite', () => {
 
     const splash = app.runSteamStartupUpdate({ speedMs: 5, force: true });
     expect(app.isSteamUpdating).toBe(true);
-    expect(doc.body.innerHTML).toContain('meCraft Steam-Class Engine');
+    expect(doc.body.innerHTML).toContain('meApp Steam-Class Engine');
     expect(doc.body.innerHTML).toContain('Updating meIDE');
 
     // Manually dismiss
