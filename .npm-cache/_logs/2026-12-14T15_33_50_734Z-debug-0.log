@@ -1,0 +1,291 @@
+0 verbose cli C:\Program Files\nodejs\node.exe C:\Users\hotme\AppData\Roaming\npm\node_modules\npm\bin\npm-cli.js
+1 info using npm@11.12.1
+2 info using node@v24.22.1
+3 silly config load:file:C:\Users\hotme\AppData\Roaming\npm\node_modules\npm\npmrc
+4 silly config load:file:D:\METHA\meRepos\MeAppsProject\meIde\.npmrc
+5 silly config load:file:C:\Users\hotme\.npmrc
+6 silly config load:file:C:\Users\hotme\AppData\Roaming\npm\etc\npmrc
+7 verbose title npm ci
+8 verbose argv "ci" "--cache" ".npm-cache" "--no-audit" "--no-fund"
+9 verbose logfile logs-max:10 dir:D:\METHA\meRepos\MeAppsProject\meIde\.npm-cache\_logs\2026-12-14T15_33_50_734Z-
+10 verbose logfile D:\METHA\meRepos\MeAppsProject\meIde\.npm-cache\_logs\2026-12-14T15_33_50_734Z-debug-0.log
+11 silly logfile done cleaning log files
+12 silly packumentCache heap:4496293888 maxSize:1124073472 maxEntrySize:562036736
+13 silly packumentCache heap:4496293888 maxSize:1124073472 maxEntrySize:562036736
+14 silly idealTree buildDeps
+15 http fetch GET 200 https://registry.npmjs.org/npm 423ms
+16 silly reify moves {}
+17 http cache why-is-node-running@https://registry.npmjs.org/why-is-node-running/-/why-is-node-running-3.2.1.tgz 1ms (cache hit)
+18 http cache w3c-keyname@https://registry.npmjs.org/w3c-keyname/-/w3c-keyname-2.2.8.tgz 0ms (cache hit)
+19 http cache vitest@https://registry.npmjs.org/vitest/-/vitest-5.1.2.tgz 0ms (cache hit)
+20 http cache vite@https://registry.npmjs.org/vite/-/vite-6.4.6.tgz 0ms (cache hit)
+21 http cache typescript@https://registry.npmjs.org/typescript/-/typescript-5.9.3.tgz 0ms (cache hit)
+22 http cache undici-types@https://registry.npmjs.org/undici-types/-/undici-types-8.9.0.tgz 0ms (cache hit)
+23 http cache tinybench@https://registry.npmjs.org/tinybench/-/tinybench-6.2.5.tgz 0ms (cache hit)
+24 http cache tinyexec@https://registry.npmjs.org/tinyexec/-/tinyexec-1.4.0.tgz 0ms (cache hit)
+25 http cache tinyglobby@https://registry.npmjs.org/tinyglobby/-/tinyglobby-0.2.17.tgz 0ms (cache hit)
+26 http cache style-mod@https://registry.npmjs.org/style-mod/-/style-mod-4.1.5.tgz 0ms (cache hit)
+27 http cache std-env@https://registry.npmjs.org/std-env/-/std-env-4.3.0.tgz 0ms (cache hit)
+28 http cache source-map-js@https://registry.npmjs.org/source-map-js/-/source-map-js-1.2.4.tgz 0ms (cache hit)
+29 http cache postcss@https://registry.npmjs.org/postcss/-/postcss-8.5.34.tgz 0ms (cache hit)
+30 http cache rollup@https://registry.npmjs.org/rollup/-/rollup-4.69.1.tgz 0ms (cache hit)
+31 http cache obug@https://registry.npmjs.org/obug/-/obug-3.0.0.tgz 0ms (cache hit)
+32 http cache picomatch@https://registry.npmjs.org/picomatch/-/picomatch-4.0.7.tgz 0ms (cache hit)
+33 http cache picocolors@https://registry.npmjs.org/picocolors/-/picocolors-1.1.1.tgz 0ms (cache hit)
+34 http cache magic-string@https://registry.npmjs.org/magic-string/-/magic-string-1.4.5.tgz 0ms (cache hit)
+35 http cache nanoid@https://registry.npmjs.org/nanoid/-/nanoid-3.3.20.tgz 0ms (cache hit)
+36 http cache expect-type@https://registry.npmjs.org/expect-type/-/expect-type-1.4.0.tgz 0ms (cache hit)
+37 http cache estree-walker@https://registry.npmjs.org/estree-walker/-/estree-walker-3.0.3.tgz 1ms (cache hit)
+38 http cache fdir@https://registry.npmjs.org/fdir/-/fdir-6.5.0.tgz 0ms (cache hit)
+39 http cache esbuild@https://registry.npmjs.org/esbuild/-/esbuild-0.25.12.tgz 0ms (cache hit)
+40 http cache es-module-lexer@https://registry.npmjs.org/es-module-lexer/-/es-module-lexer-2.3.2.tgz 0ms (cache hit)
+41 http cache crelt@https://registry.npmjs.org/crelt/-/crelt-1.0.7.tgz 0ms (cache hit)
+42 http cache codemirror@https://registry.npmjs.org/codemirror/-/codemirror-6.0.2.tgz 0ms (cache hit)
+43 http cache chai@https://registry.npmjs.org/chai/-/chai-6.3.0.tgz 0ms (cache hit)
+44 http cache assertion-error@https://registry.npmjs.org/assertion-error/-/assertion-error-2.0.1.tgz 0ms (cache hit)
+45 http cache @xterm/xterm@https://registry.npmjs.org/@xterm/xterm/-/xterm-6.0.0.tgz 0ms (cache hit)
+46 http cache @xterm/addon-fit@https://registry.npmjs.org/@xterm/addon-fit/-/addon-fit-0.11.0.tgz 0ms (cache hit)
+47 http cache @vitest/spy@https://registry.npmjs.org/@vitest/spy/-/spy-5.1.2.tgz 0ms (cache hit)
+48 http cache @types/node@https://registry.npmjs.org/@types/node/-/node-26.6.11.tgz 0ms (cache hit)
+49 http cache @vitest/mocker@https://registry.npmjs.org/@vitest/mocker/-/mocker-5.1.2.tgz 0ms (cache hit)
+50 http cache @tauri-apps/plugin-fs@https://registry.npmjs.org/@tauri-apps/plugin-fs/-/plugin-fs-2.7.1.tgz 0ms (cache hit)
+51 http cache @tauri-apps/plugin-dialog@https://registry.npmjs.org/@tauri-apps/plugin-dialog/-/plugin-dialog-2.8.4.tgz 0ms (cache hit)
+52 http cache @types/estree@https://registry.npmjs.org/@types/estree/-/estree-1.0.11.tgz 0ms (cache hit)
+53 http cache @types/chai@https://registry.npmjs.org/@types/chai/-/chai-5.2.3.tgz 0ms (cache hit)
+54 http cache @types/deep-eql@https://registry.npmjs.org/@types/deep-eql/-/deep-eql-4.0.2.tgz 0ms (cache hit)
+55 http cache @rollup/rollup-win32-x64-gnu@https://registry.npmjs.org/@rollup/rollup-win32-x64-gnu/-/rollup-win32-x64-gnu-4.69.1.tgz 0ms (cache hit)
+56 http cache @tauri-apps/api@https://registry.npmjs.org/@tauri-apps/api/-/api-2.12.5.tgz 0ms (cache hit)
+57 http cache @tauri-apps/cli-win32-x64-msvc@https://registry.npmjs.org/@tauri-apps/cli-win32-x64-msvc/-/cli-win32-x64-msvc-2.13.0.tgz 0ms (cache hit)
+58 http cache @rollup/rollup-win32-x64-msvc@https://registry.npmjs.org/@rollup/rollup-win32-x64-msvc/-/rollup-win32-x64-msvc-4.69.1.tgz 0ms (cache hit)
+59 http cache @tauri-apps/cli@https://registry.npmjs.org/@tauri-apps/cli/-/cli-2.13.0.tgz 0ms (cache hit)
+60 http cache @marijn/find-cluster-break@https://registry.npmjs.org/@marijn/find-cluster-break/-/find-cluster-break-1.0.4.tgz 0ms (cache hit)
+61 http cache @lezer/rust@https://registry.npmjs.org/@lezer/rust/-/rust-1.0.3.tgz 0ms (cache hit)
+62 http cache @lezer/python@https://registry.npmjs.org/@lezer/python/-/python-1.1.22.tgz 0ms (cache hit)
+63 http cache @lezer/markdown@https://registry.npmjs.org/@lezer/markdown/-/markdown-1.8.3.tgz 0ms (cache hit)
+64 http cache @lezer/json@https://registry.npmjs.org/@lezer/json/-/json-1.0.3.tgz 0ms (cache hit)
+65 http cache @lezer/lr@https://registry.npmjs.org/@lezer/lr/-/lr-1.4.13.tgz 0ms (cache hit)
+66 http cache @lezer/javascript@https://registry.npmjs.org/@lezer/javascript/-/javascript-1.5.8.tgz 1ms (cache hit)
+67 http cache @lezer/highlight@https://registry.npmjs.org/@lezer/highlight/-/highlight-1.2.5.tgz 0ms (cache hit)
+68 http cache @lezer/html@https://registry.npmjs.org/@lezer/html/-/html-1.3.14.tgz 0ms (cache hit)
+69 http cache @esbuild/win32-x64@https://registry.npmjs.org/@esbuild/win32-x64/-/win32-x64-0.25.12.tgz 0ms (cache hit)
+70 http cache @lezer/css@https://registry.npmjs.org/@lezer/css/-/css-1.3.9.tgz 0ms (cache hit)
+71 http cache @jridgewell/sourcemap-codec@https://registry.npmjs.org/@jridgewell/sourcemap-codec/-/sourcemap-codec-1.6.0.tgz 0ms (cache hit)
+72 http cache @lezer/common@https://registry.npmjs.org/@lezer/common/-/common-1.5.7.tgz 0ms (cache hit)
+73 http cache @jridgewell/resolve-uri@https://registry.npmjs.org/@jridgewell/resolve-uri/-/resolve-uri-3.1.3.tgz 0ms (cache hit)
+74 http cache @codemirror/view@https://registry.npmjs.org/@codemirror/view/-/view-6.44.3.tgz 0ms (cache hit)
+75 http cache @codemirror/theme-one-dark@https://registry.npmjs.org/@codemirror/theme-one-dark/-/theme-one-dark-6.1.3.tgz 0ms (cache hit)
+76 http cache @jridgewell/trace-mapping@https://registry.npmjs.org/@jridgewell/trace-mapping/-/trace-mapping-0.3.31.tgz 0ms (cache hit)
+77 http cache @codemirror/state@https://registry.npmjs.org/@codemirror/state/-/state-6.7.6.tgz 0ms (cache hit)
+78 http cache @codemirror/streamparser@https://registry.npmjs.org/@codemirror/streamparser/-/streamparser-6.0.0.tgz 0ms (cache hit)
+79 http cache @codemirror/search@https://registry.npmjs.org/@codemirror/search/-/search-6.7.3.tgz 0ms (cache hit)
+80 http cache @codemirror/lint@https://registry.npmjs.org/@codemirror/lint/-/lint-6.9.8.tgz 0ms (cache hit)
+81 http cache @codemirror/language@https://registry.npmjs.org/@codemirror/language/-/language-6.13.1.tgz 0ms (cache hit)
+82 http cache @codemirror/lang-rust@https://registry.npmjs.org/@codemirror/lang-rust/-/lang-rust-6.0.2.tgz 0ms (cache hit)
+83 http cache @codemirror/lang-python@https://registry.npmjs.org/@codemirror/lang-python/-/lang-python-6.2.1.tgz 0ms (cache hit)
+84 http cache @codemirror/lang-markdown@https://registry.npmjs.org/@codemirror/lang-markdown/-/lang-markdown-6.5.3.tgz 0ms (cache hit)
+85 http cache @codemirror/lang-json@https://registry.npmjs.org/@codemirror/lang-json/-/lang-json-6.0.2.tgz 0ms (cache hit)
+86 http cache @codemirror/lang-html@https://registry.npmjs.org/@codemirror/lang-html/-/lang-html-6.4.12.tgz 0ms (cache hit)
+87 http cache @codemirror/lang-css@https://registry.npmjs.org/@codemirror/lang-css/-/lang-css-6.3.1.tgz 0ms (cache hit)
+88 http cache @codemirror/lang-javascript@https://registry.npmjs.org/@codemirror/lang-javascript/-/lang-javascript-6.2.5.tgz 0ms (cache hit)
+89 http cache @codemirror/commands@https://registry.npmjs.org/@codemirror/commands/-/commands-6.11.2.tgz 0ms (cache hit)
+90 http cache @codemirror/autocomplete@https://registry.npmjs.org/@codemirror/autocomplete/-/autocomplete-6.20.4.tgz 0ms (cache hit)
+91 silly tarball no local data for why-is-node-running@https://registry.npmjs.org/why-is-node-running/-/why-is-node-running-3.2.1.tgz. Extracting by manifest.
+92 silly tarball no local data for w3c-keyname@https://registry.npmjs.org/w3c-keyname/-/w3c-keyname-2.2.8.tgz. Extracting by manifest.
+93 silly tarball no local data for vitest@https://registry.npmjs.org/vitest/-/vitest-5.1.2.tgz. Extracting by manifest.
+94 silly tarball no local data for vite@https://registry.npmjs.org/vite/-/vite-6.4.6.tgz. Extracting by manifest.
+95 silly tarball no local data for typescript@https://registry.npmjs.org/typescript/-/typescript-5.9.3.tgz. Extracting by manifest.
+96 silly tarball no local data for undici-types@https://registry.npmjs.org/undici-types/-/undici-types-8.9.0.tgz. Extracting by manifest.
+97 silly tarball no local data for tinybench@https://registry.npmjs.org/tinybench/-/tinybench-6.2.5.tgz. Extracting by manifest.
+98 silly tarball no local data for tinyexec@https://registry.npmjs.org/tinyexec/-/tinyexec-1.4.0.tgz. Extracting by manifest.
+99 silly tarball no local data for tinyglobby@https://registry.npmjs.org/tinyglobby/-/tinyglobby-0.2.17.tgz. Extracting by manifest.
+100 silly tarball no local data for style-mod@https://registry.npmjs.org/style-mod/-/style-mod-4.1.5.tgz. Extracting by manifest.
+101 silly tarball no local data for std-env@https://registry.npmjs.org/std-env/-/std-env-4.3.0.tgz. Extracting by manifest.
+102 silly tarball no local data for source-map-js@https://registry.npmjs.org/source-map-js/-/source-map-js-1.2.4.tgz. Extracting by manifest.
+103 silly tarball no local data for postcss@https://registry.npmjs.org/postcss/-/postcss-8.5.34.tgz. Extracting by manifest.
+104 silly tarball no local data for rollup@https://registry.npmjs.org/rollup/-/rollup-4.69.1.tgz. Extracting by manifest.
+105 silly tarball no local data for obug@https://registry.npmjs.org/obug/-/obug-3.0.0.tgz. Extracting by manifest.
+106 silly tarball no local data for picomatch@https://registry.npmjs.org/picomatch/-/picomatch-4.0.7.tgz. Extracting by manifest.
+107 silly tarball no local data for picocolors@https://registry.npmjs.org/picocolors/-/picocolors-1.1.1.tgz. Extracting by manifest.
+108 silly tarball no local data for magic-string@https://registry.npmjs.org/magic-string/-/magic-string-1.4.5.tgz. Extracting by manifest.
+109 silly tarball no local data for nanoid@https://registry.npmjs.org/nanoid/-/nanoid-3.3.20.tgz. Extracting by manifest.
+110 silly tarball no local data for expect-type@https://registry.npmjs.org/expect-type/-/expect-type-1.4.0.tgz. Extracting by manifest.
+111 silly tarball no local data for estree-walker@https://registry.npmjs.org/estree-walker/-/estree-walker-3.0.3.tgz. Extracting by manifest.
+112 silly tarball no local data for fdir@https://registry.npmjs.org/fdir/-/fdir-6.5.0.tgz. Extracting by manifest.
+113 silly tarball no local data for esbuild@https://registry.npmjs.org/esbuild/-/esbuild-0.25.12.tgz. Extracting by manifest.
+114 silly tarball no local data for es-module-lexer@https://registry.npmjs.org/es-module-lexer/-/es-module-lexer-2.3.2.tgz. Extracting by manifest.
+115 silly tarball no local data for crelt@https://registry.npmjs.org/crelt/-/crelt-1.0.7.tgz. Extracting by manifest.
+116 silly tarball no local data for codemirror@https://registry.npmjs.org/codemirror/-/codemirror-6.0.2.tgz. Extracting by manifest.
+117 silly tarball no local data for chai@https://registry.npmjs.org/chai/-/chai-6.3.0.tgz. Extracting by manifest.
+118 silly tarball no local data for assertion-error@https://registry.npmjs.org/assertion-error/-/assertion-error-2.0.1.tgz. Extracting by manifest.
+119 silly tarball no local data for @xterm/xterm@https://registry.npmjs.org/@xterm/xterm/-/xterm-6.0.0.tgz. Extracting by manifest.
+120 silly tarball no local data for @xterm/addon-fit@https://registry.npmjs.org/@xterm/addon-fit/-/addon-fit-0.11.0.tgz. Extracting by manifest.
+121 silly tarball no local data for @vitest/spy@https://registry.npmjs.org/@vitest/spy/-/spy-5.1.2.tgz. Extracting by manifest.
+122 silly tarball no local data for @types/node@https://registry.npmjs.org/@types/node/-/node-26.6.11.tgz. Extracting by manifest.
+123 silly tarball no local data for @vitest/mocker@https://registry.npmjs.org/@vitest/mocker/-/mocker-5.1.2.tgz. Extracting by manifest.
+124 silly tarball no local data for @tauri-apps/plugin-fs@https://registry.npmjs.org/@tauri-apps/plugin-fs/-/plugin-fs-2.7.1.tgz. Extracting by manifest.
+125 silly tarball no local data for @tauri-apps/plugin-dialog@https://registry.npmjs.org/@tauri-apps/plugin-dialog/-/plugin-dialog-2.8.4.tgz. Extracting by manifest.
+126 silly tarball no local data for @types/estree@https://registry.npmjs.org/@types/estree/-/estree-1.0.11.tgz. Extracting by manifest.
+127 silly tarball no local data for @types/chai@https://registry.npmjs.org/@types/chai/-/chai-5.2.3.tgz. Extracting by manifest.
+128 silly tarball no local data for @types/deep-eql@https://registry.npmjs.org/@types/deep-eql/-/deep-eql-4.0.2.tgz. Extracting by manifest.
+129 silly tarball no local data for @rollup/rollup-win32-x64-gnu@https://registry.npmjs.org/@rollup/rollup-win32-x64-gnu/-/rollup-win32-x64-gnu-4.69.1.tgz. Extracting by manifest.
+130 silly tarball no local data for @tauri-apps/api@https://registry.npmjs.org/@tauri-apps/api/-/api-2.12.5.tgz. Extracting by manifest.
+131 silly tarball no local data for @tauri-apps/cli-win32-x64-msvc@https://registry.npmjs.org/@tauri-apps/cli-win32-x64-msvc/-/cli-win32-x64-msvc-2.13.0.tgz. Extracting by manifest.
+132 silly tarball no local data for @rollup/rollup-win32-x64-msvc@https://registry.npmjs.org/@rollup/rollup-win32-x64-msvc/-/rollup-win32-x64-msvc-4.69.1.tgz. Extracting by manifest.
+133 silly tarball no local data for @tauri-apps/cli@https://registry.npmjs.org/@tauri-apps/cli/-/cli-2.13.0.tgz. Extracting by manifest.
+134 silly tarball no local data for @marijn/find-cluster-break@https://registry.npmjs.org/@marijn/find-cluster-break/-/find-cluster-break-1.0.4.tgz. Extracting by manifest.
+135 silly tarball no local data for @lezer/rust@https://registry.npmjs.org/@lezer/rust/-/rust-1.0.3.tgz. Extracting by manifest.
+136 silly tarball no local data for @lezer/python@https://registry.npmjs.org/@lezer/python/-/python-1.1.22.tgz. Extracting by manifest.
+137 silly tarball no local data for @lezer/markdown@https://registry.npmjs.org/@lezer/markdown/-/markdown-1.8.3.tgz. Extracting by manifest.
+138 silly tarball no local data for @lezer/json@https://registry.npmjs.org/@lezer/json/-/json-1.0.3.tgz. Extracting by manifest.
+139 silly tarball no local data for @lezer/lr@https://registry.npmjs.org/@lezer/lr/-/lr-1.4.13.tgz. Extracting by manifest.
+140 silly tarball no local data for @lezer/javascript@https://registry.npmjs.org/@lezer/javascript/-/javascript-1.5.8.tgz. Extracting by manifest.
+141 silly tarball no local data for @lezer/highlight@https://registry.npmjs.org/@lezer/highlight/-/highlight-1.2.5.tgz. Extracting by manifest.
+142 silly tarball no local data for @lezer/html@https://registry.npmjs.org/@lezer/html/-/html-1.3.14.tgz. Extracting by manifest.
+143 silly tarball no local data for @esbuild/win32-x64@https://registry.npmjs.org/@esbuild/win32-x64/-/win32-x64-0.25.12.tgz. Extracting by manifest.
+144 silly tarball no local data for @lezer/css@https://registry.npmjs.org/@lezer/css/-/css-1.3.9.tgz. Extracting by manifest.
+145 silly tarball no local data for @jridgewell/sourcemap-codec@https://registry.npmjs.org/@jridgewell/sourcemap-codec/-/sourcemap-codec-1.6.0.tgz. Extracting by manifest.
+146 silly tarball no local data for @lezer/common@https://registry.npmjs.org/@lezer/common/-/common-1.5.7.tgz. Extracting by manifest.
+147 silly tarball no local data for @jridgewell/resolve-uri@https://registry.npmjs.org/@jridgewell/resolve-uri/-/resolve-uri-3.1.3.tgz. Extracting by manifest.
+148 silly tarball no local data for @codemirror/view@https://registry.npmjs.org/@codemirror/view/-/view-6.44.3.tgz. Extracting by manifest.
+149 silly tarball no local data for @codemirror/theme-one-dark@https://registry.npmjs.org/@codemirror/theme-one-dark/-/theme-one-dark-6.1.3.tgz. Extracting by manifest.
+150 silly tarball no local data for @jridgewell/trace-mapping@https://registry.npmjs.org/@jridgewell/trace-mapping/-/trace-mapping-0.3.31.tgz. Extracting by manifest.
+151 silly tarball no local data for @codemirror/state@https://registry.npmjs.org/@codemirror/state/-/state-6.7.6.tgz. Extracting by manifest.
+152 silly tarball no local data for @codemirror/streamparser@https://registry.npmjs.org/@codemirror/streamparser/-/streamparser-6.0.0.tgz. Extracting by manifest.
+153 silly tarball no local data for @codemirror/search@https://registry.npmjs.org/@codemirror/search/-/search-6.7.3.tgz. Extracting by manifest.
+154 silly tarball no local data for @codemirror/lint@https://registry.npmjs.org/@codemirror/lint/-/lint-6.9.8.tgz. Extracting by manifest.
+155 silly tarball no local data for @codemirror/language@https://registry.npmjs.org/@codemirror/language/-/language-6.13.1.tgz. Extracting by manifest.
+156 silly tarball no local data for @codemirror/lang-rust@https://registry.npmjs.org/@codemirror/lang-rust/-/lang-rust-6.0.2.tgz. Extracting by manifest.
+157 silly tarball no local data for @codemirror/lang-python@https://registry.npmjs.org/@codemirror/lang-python/-/lang-python-6.2.1.tgz. Extracting by manifest.
+158 silly tarball no local data for @codemirror/lang-markdown@https://registry.npmjs.org/@codemirror/lang-markdown/-/lang-markdown-6.5.3.tgz. Extracting by manifest.
+159 silly tarball no local data for @codemirror/lang-json@https://registry.npmjs.org/@codemirror/lang-json/-/lang-json-6.0.2.tgz. Extracting by manifest.
+160 silly tarball no local data for @codemirror/lang-html@https://registry.npmjs.org/@codemirror/lang-html/-/lang-html-6.4.12.tgz. Extracting by manifest.
+161 silly tarball no local data for @codemirror/lang-css@https://registry.npmjs.org/@codemirror/lang-css/-/lang-css-6.3.1.tgz. Extracting by manifest.
+162 silly tarball no local data for @codemirror/lang-javascript@https://registry.npmjs.org/@codemirror/lang-javascript/-/lang-javascript-6.2.5.tgz. Extracting by manifest.
+163 silly tarball no local data for @codemirror/commands@https://registry.npmjs.org/@codemirror/commands/-/commands-6.11.2.tgz. Extracting by manifest.
+164 silly tarball no local data for @codemirror/autocomplete@https://registry.npmjs.org/@codemirror/autocomplete/-/autocomplete-6.20.4.tgz. Extracting by manifest.
+165 http fetch GET 200 https://registry.npmjs.org/picocolors/-/picocolors-1.1.1.tgz 661ms (cache miss)
+166 http fetch GET 200 https://registry.npmjs.org/why-is-node-running/-/why-is-node-running-3.2.1.tgz 688ms (cache miss)
+167 http fetch GET 200 https://registry.npmjs.org/assertion-error/-/assertion-error-2.0.1.tgz 720ms (cache miss)
+168 http fetch GET 200 https://registry.npmjs.org/w3c-keyname/-/w3c-keyname-2.2.8.tgz 800ms (cache miss)
+169 http fetch GET 200 https://registry.npmjs.org/std-env/-/std-env-4.3.0.tgz 826ms (cache miss)
+170 http fetch GET 200 https://registry.npmjs.org/crelt/-/crelt-1.0.7.tgz 821ms (cache miss)
+171 http fetch GET 200 https://registry.npmjs.org/@types/deep-eql/-/deep-eql-4.0.2.tgz 810ms (cache miss)
+172 http fetch GET 200 https://registry.npmjs.org/@types/estree/-/estree-1.0.11.tgz 843ms (cache miss)
+173 http fetch GET 200 https://registry.npmjs.org/tinyglobby/-/tinyglobby-0.2.17.tgz 871ms (cache miss)
+174 http fetch GET 200 https://registry.npmjs.org/tinyexec/-/tinyexec-1.4.0.tgz 883ms (cache miss)
+175 http fetch GET 200 https://registry.npmjs.org/chai/-/chai-6.3.0.tgz 875ms (cache miss)
+176 http fetch GET 200 https://registry.npmjs.org/style-mod/-/style-mod-4.1.5.tgz 889ms (cache miss)
+177 http fetch GET 200 https://registry.npmjs.org/fdir/-/fdir-6.5.0.tgz 883ms (cache miss)
+178 http fetch GET 200 https://registry.npmjs.org/codemirror/-/codemirror-6.0.2.tgz 939ms (cache miss)
+179 http fetch GET 200 https://registry.npmjs.org/@vitest/spy/-/spy-5.1.2.tgz 940ms (cache miss)
+180 http fetch GET 200 https://registry.npmjs.org/picomatch/-/picomatch-4.0.7.tgz 952ms (cache miss)
+181 http fetch GET 200 https://registry.npmjs.org/@types/chai/-/chai-5.2.3.tgz 938ms (cache miss)
+182 http fetch GET 200 https://registry.npmjs.org/magic-string/-/magic-string-1.4.5.tgz 957ms (cache miss)
+183 http fetch GET 200 https://registry.npmjs.org/tinybench/-/tinybench-6.2.5.tgz 988ms (cache miss)
+184 http fetch GET 200 https://registry.npmjs.org/estree-walker/-/estree-walker-3.0.3.tgz 971ms (cache miss)
+185 http fetch GET 200 https://registry.npmjs.org/obug/-/obug-3.0.0.tgz 982ms (cache miss)
+186 http fetch GET 200 https://registry.npmjs.org/esbuild/-/esbuild-0.25.12.tgz 988ms (cache miss)
+187 http fetch GET 200 https://registry.npmjs.org/es-module-lexer/-/es-module-lexer-2.3.2.tgz 994ms (cache miss)
+188 http fetch GET 200 https://registry.npmjs.org/expect-type/-/expect-type-1.4.0.tgz 1132ms (cache miss)
+189 http fetch GET 200 https://registry.npmjs.org/@tauri-apps/plugin-dialog/-/plugin-dialog-2.8.4.tgz 1304ms (cache miss)
+190 http fetch GET 200 https://registry.npmjs.org/@marijn/find-cluster-break/-/find-cluster-break-1.0.4.tgz 1303ms (cache miss)
+191 http fetch GET 200 https://registry.npmjs.org/nanoid/-/nanoid-3.3.20.tgz 1355ms (cache miss)
+192 http fetch GET 200 https://registry.npmjs.org/source-map-js/-/source-map-js-1.2.4.tgz 1363ms (cache miss)
+193 http fetch GET 200 https://registry.npmjs.org/@tauri-apps/plugin-fs/-/plugin-fs-2.7.1.tgz 1373ms (cache miss)
+194 http fetch GET 200 https://registry.npmjs.org/@xterm/addon-fit/-/addon-fit-0.11.0.tgz 1388ms (cache miss)
+195 http fetch GET 200 https://registry.npmjs.org/@jridgewell/resolve-uri/-/resolve-uri-3.1.3.tgz 1372ms (cache miss)
+196 http fetch GET 200 https://registry.npmjs.org/@tauri-apps/cli/-/cli-2.13.0.tgz 1508ms (cache miss)
+197 http fetch GET 200 https://registry.npmjs.org/@lezer/json/-/json-1.0.3.tgz 1651ms (cache miss)
+198 http fetch GET 200 https://registry.npmjs.org/undici-types/-/undici-types-8.9.0.tgz 1751ms (cache miss)
+199 http fetch GET 200 https://registry.npmjs.org/@vitest/mocker/-/mocker-5.1.2.tgz 1754ms (cache miss)
+200 http fetch GET 200 https://registry.npmjs.org/@rollup/rollup-win32-x64-gnu/-/rollup-win32-x64-gnu-4.69.1.tgz 1782ms (cache miss)
+201 http fetch GET 200 https://registry.npmjs.org/@lezer/common/-/common-1.5.7.tgz 1979ms (cache miss)
+202 http fetch GET 200 https://registry.npmjs.org/@lezer/python/-/python-1.1.22.tgz 2011ms (cache miss)
+203 http fetch GET 200 https://registry.npmjs.org/@lezer/highlight/-/highlight-1.2.5.tgz 1999ms (cache miss)
+204 http fetch GET 200 https://registry.npmjs.org/@lezer/markdown/-/markdown-1.8.3.tgz 2011ms (cache miss)
+205 http fetch GET 200 https://registry.npmjs.org/@rollup/rollup-win32-x64-msvc/-/rollup-win32-x64-msvc-4.69.1.tgz 2046ms (cache miss)
+206 http fetch GET 200 https://registry.npmjs.org/@codemirror/streamparser/-/streamparser-6.0.0.tgz 2072ms (cache miss)
+207 http fetch GET 200 https://registry.npmjs.org/@jridgewell/sourcemap-codec/-/sourcemap-codec-1.6.0.tgz 2162ms (cache miss)
+208 http fetch GET 200 https://registry.npmjs.org/@lezer/html/-/html-1.3.14.tgz 2227ms (cache miss)
+209 http fetch GET 200 https://registry.npmjs.org/@lezer/lr/-/lr-1.4.13.tgz 2239ms (cache miss)
+210 http fetch GET 200 https://registry.npmjs.org/@lezer/css/-/css-1.3.9.tgz 2251ms (cache miss)
+211 http fetch GET 200 https://registry.npmjs.org/@codemirror/lang-rust/-/lang-rust-6.0.2.tgz 2267ms (cache miss)
+212 http fetch GET 200 https://registry.npmjs.org/@codemirror/lang-python/-/lang-python-6.2.1.tgz 2271ms (cache miss)
+213 http fetch GET 200 https://registry.npmjs.org/postcss/-/postcss-8.5.34.tgz 2387ms (cache miss)
+214 http fetch GET 200 https://registry.npmjs.org/@codemirror/state/-/state-6.7.6.tgz 2368ms (cache miss)
+215 http fetch GET 200 https://registry.npmjs.org/@codemirror/lang-markdown/-/lang-markdown-6.5.3.tgz 2495ms (cache miss)
+216 http fetch GET 200 https://registry.npmjs.org/@codemirror/lint/-/lint-6.9.8.tgz 2533ms (cache miss)
+217 http fetch GET 200 https://registry.npmjs.org/@codemirror/view/-/view-6.44.3.tgz 2550ms (cache miss)
+218 http fetch GET 200 https://registry.npmjs.org/@codemirror/search/-/search-6.7.3.tgz 2555ms (cache miss)
+219 http fetch GET 200 https://registry.npmjs.org/@codemirror/language/-/language-6.13.1.tgz 2606ms (cache miss)
+220 http fetch GET 200 https://registry.npmjs.org/@codemirror/lang-javascript/-/lang-javascript-6.2.5.tgz 2609ms (cache miss)
+221 http fetch GET 200 https://registry.npmjs.org/@lezer/javascript/-/javascript-1.5.8.tgz 2685ms (cache miss)
+222 http fetch GET 200 https://registry.npmjs.org/@codemirror/lang-json/-/lang-json-6.0.2.tgz 2666ms (cache miss)
+223 http fetch GET 200 https://registry.npmjs.org/rollup/-/rollup-4.69.1.tgz 2728ms (cache miss)
+224 http fetch GET 200 https://registry.npmjs.org/@codemirror/lang-html/-/lang-html-6.4.12.tgz 2690ms (cache miss)
+225 http fetch GET 200 https://registry.npmjs.org/@codemirror/theme-one-dark/-/theme-one-dark-6.1.3.tgz 2714ms (cache miss)
+226 http fetch GET 200 https://registry.npmjs.org/vite/-/vite-6.4.6.tgz 2786ms (cache miss)
+227 http fetch GET 200 https://registry.npmjs.org/@codemirror/lang-css/-/lang-css-6.3.1.tgz 2755ms (cache miss)
+228 http fetch GET 200 https://registry.npmjs.org/@tauri-apps/api/-/api-2.12.5.tgz 2806ms (cache miss)
+229 http fetch GET 200 https://registry.npmjs.org/@jridgewell/trace-mapping/-/trace-mapping-0.3.31.tgz 2843ms (cache miss)
+230 http fetch GET 200 https://registry.npmjs.org/@codemirror/commands/-/commands-6.11.2.tgz 2885ms (cache miss)
+231 http fetch GET 200 https://registry.npmjs.org/@lezer/rust/-/rust-1.0.3.tgz 2927ms (cache miss)
+232 http fetch GET 200 https://registry.npmjs.org/@types/node/-/node-26.6.11.tgz 3008ms (cache miss)
+233 http fetch GET 200 https://registry.npmjs.org/@esbuild/win32-x64/-/win32-x64-0.25.12.tgz 3093ms (cache miss)
+234 http fetch GET 200 https://registry.npmjs.org/@codemirror/autocomplete/-/autocomplete-6.20.4.tgz 3073ms (cache miss)
+235 http fetch GET 200 https://registry.npmjs.org/vitest/-/vitest-5.1.2.tgz 3259ms (cache miss)
+236 http fetch GET 200 https://registry.npmjs.org/@tauri-apps/cli-win32-x64-msvc/-/cli-win32-x64-msvc-2.13.0.tgz 3372ms (cache miss)
+237 http fetch GET 200 https://registry.npmjs.org/typescript/-/typescript-5.9.3.tgz 3828ms (cache miss)
+238 http fetch GET 200 https://registry.npmjs.org/@xterm/xterm/-/xterm-6.0.0.tgz 4025ms (cache miss)
+239 verbose stack Error: EPERM: operation not permitted, symlink 'D:\METHA\meRepos\MeAppsProject\meIde\packages\ui-tokens' -> 'D:\METHA\meRepos\MeAppsProject\meIde\node_modules\@mecraft\ui-tokens'
+239 verbose stack     at async symlink (node:internal/fs/promises:1714:10)
+239 verbose stack     at async C:\Users\hotme\AppData\Roaming\npm\node_modules\npm\node_modules\@npmcli\arborist\lib\arborist\reify.js:660:7
+239 verbose stack     at async Promise.allSettled (index 0)
+239 verbose stack     at async #reifyPackages (C:\Users\hotme\AppData\Roaming\npm\node_modules\npm\node_modules\@npmcli\arborist\lib\arborist\reify.js:317:11)
+239 verbose stack     at async Arborist.reify (C:\Users\hotme\AppData\Roaming\npm\node_modules\npm\node_modules\@npmcli\arborist\lib\arborist\reify.js:127:5)
+239 verbose stack     at async CI.exec (C:\Users\hotme\AppData\Roaming\npm\node_modules\npm\lib\commands\ci.js:99:5)
+239 verbose stack     at async Npm.exec (C:\Users\hotme\AppData\Roaming\npm\node_modules\npm\lib\npm.js:193:9)
+239 verbose stack     at async module.exports (C:\Users\hotme\AppData\Roaming\npm\node_modules\npm\lib\cli\entry.js:67:5)
+240 error code EPERM
+241 error syscall symlink
+242 error path D:\METHA\meRepos\MeAppsProject\meIde\packages\ui-tokens
+243 error dest D:\METHA\meRepos\MeAppsProject\meIde\node_modules\@mecraft\ui-tokens
+244 error errno -4048
+245 error Error: EPERM: operation not permitted, symlink 'D:\METHA\meRepos\MeAppsProject\meIde\packages\ui-tokens' -> 'D:\METHA\meRepos\MeAppsProject\meIde\node_modules\@mecraft\ui-tokens'
+245 error     at async symlink (node:internal/fs/promises:1714:10)
+245 error     at async C:\Users\hotme\AppData\Roaming\npm\node_modules\npm\node_modules\@npmcli\arborist\lib\arborist\reify.js:660:7
+245 error     at async Promise.allSettled (index 0)
+245 error     at async #reifyPackages (C:\Users\hotme\AppData\Roaming\npm\node_modules\npm\node_modules\@npmcli\arborist\lib\arborist\reify.js:317:11)
+245 error     at async Arborist.reify (C:\Users\hotme\AppData\Roaming\npm\node_modules\npm\node_modules\@npmcli\arborist\lib\arborist\reify.js:127:5)
+245 error     at async CI.exec (C:\Users\hotme\AppData\Roaming\npm\node_modules\npm\lib\commands\ci.js:99:5)
+245 error     at async Npm.exec (C:\Users\hotme\AppData\Roaming\npm\node_modules\npm\lib\npm.js:193:9)
+245 error     at async module.exports (C:\Users\hotme\AppData\Roaming\npm\node_modules\npm\lib\cli\entry.js:67:5) {
+245 error   errno: -4048,
+245 error   code: 'EPERM',
+245 error   syscall: 'symlink',
+245 error   path: 'D:\\METHA\\meRepos\\MeAppsProject\\meIde\\packages\\ui-tokens',
+245 error   dest: 'D:\\METHA\\meRepos\\MeAppsProject\\meIde\\node_modules\\@mecraft\\ui-tokens'
+245 error }
+246 error
+246 error The operation was rejected by your operating system.
+246 error It's possible that the file was already in use (by a text editor or antivirus), or that you lack permissions to access it.
+246 error
+246 error If you believe this might be a permissions issue, please double-check the permissions of the file and its containing directories, or try running the command again as root/Administrator.
+247 silly unfinished npm timer reify 1797262436741
+248 silly unfinished npm timer reify:unpack 1797262437515
+249 silly unfinished npm timer reifyNode:node_modules/@mecraft/ui-tokens 1797262437515
+250 silly unfinished npm timer reifyNode:node_modules/@mecraft/studio-shell 1797262437515
+251 silly unfinished npm timer reifyNode:node_modules/@mecraft/photo-core 1797262437516
+252 silly unfinished npm timer reifyNode:node_modules/@mecraft/core-bridge 1797262437516
+253 verbose cwd D:\METHA\meRepos\MeAppsProject\meIde
+254 verbose os Windows_NT 10.0.26300
+255 verbose node v24.22.1
+256 verbose npm  v11.12.1
+257 notice
+257 notice New major version of npm available! 11.12.1 -> 12.2.3
+257 notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+257 notice To update run: npm install -g npm@12.2.3
+257 notice  { force: true, Symbol(proc-log.meta): true }
+258 verbose exit -4048
+259 verbose code -4048
+260 error A complete log of this run can be found in: D:\METHA\meRepos\MeAppsProject\meIde\.npm-cache\_logs\2026-12-14T15_33_50_734Z-debug-0.log
