@@ -2,6 +2,7 @@ use portable_pty::{CommandBuilder, MasterPty, PtySize, native_pty_system};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
+    ffi::OsStr,
     fs,
     io::{BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
@@ -319,11 +320,11 @@ pub async fn search_project(
         .resource_dir()
         .map_err(error)?
         .join("bin")
-        .join("rg.exe");
+        .join(program_name("rg"));
     let program = if resource.is_file() {
         resource
     } else {
-        find_program("rg.exe", &root)
+        find_program("rg", &root)
             .ok_or("ripgrep is unavailable. Install ripgrep and add it to PATH.")?
     };
     tauri::async_runtime::spawn_blocking(move || {
@@ -395,7 +396,51 @@ pub async fn search_project(
 
 #[cfg(test)]
 mod tests {
-    use super::write_atomic;
+    use super::{program_name, write_atomic};
+    use std::path::PathBuf;
+
+    #[test]
+    fn executable_name_uses_platform_suffix() {
+        assert_eq!(
+            program_name("git"),
+            if cfg!(windows) { "git.exe" } else { "git" }
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn powershell_prefers_the_windows_system_directory() {
+        assert_eq!(
+            super::windows_shell(Some(r"C:\Windows".as_ref())),
+            Some(
+                PathBuf::from(r"C:\Windows").join("System32/WindowsPowerShell/v1.0/powershell.exe")
+            )
+        );
+        assert!(super::windows_shell(None).is_none());
+        assert!(super::windows_shell(Some("relative".as_ref())).is_none());
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn unix_shell_uses_absolute_override_or_platform_default() {
+        use super::{UNIX_DEFAULT_SHELL, unix_shell};
+
+        assert_eq!(
+            unix_shell(Some("/usr/local/bin/fish".as_ref())),
+            PathBuf::from("/usr/local/bin/fish")
+        );
+        for unset in [None, Some("".as_ref()), Some("relative".as_ref())] {
+            assert_eq!(
+                unix_shell(unset),
+                PathBuf::from(if cfg!(target_os = "macos") {
+                    "/bin/zsh"
+                } else {
+                    "/bin/bash"
+                })
+            );
+        }
+        assert!(PathBuf::from(UNIX_DEFAULT_SHELL).is_absolute());
+    }
 
     #[test]
     fn atomic_save_preserves_bytes_and_rejects_unexpected_existing_target() {
@@ -420,7 +465,16 @@ pub(crate) fn command(program: impl AsRef<Path>, directory: &Path) -> Command {
     cmd
 }
 
+pub(crate) fn program_name(name: &str) -> String {
+    format!("{name}{}", std::env::consts::EXE_SUFFIX)
+}
+
 pub(crate) fn find_program(name: &str, root: &Path) -> Option<PathBuf> {
+    let name = program_name(name);
+    find_in_path(&name, root)
+}
+
+pub(crate) fn find_in_path(name: &str, root: &Path) -> Option<PathBuf> {
     std::env::split_paths(&std::env::var_os("PATH")?)
         .filter(|dir| dir.is_absolute())
         .filter_map(|dir| dunce::canonicalize(dir).ok())
@@ -431,6 +485,30 @@ pub(crate) fn find_program(name: &str, root: &Path) -> Option<PathBuf> {
             dunce::canonicalize(entry)
                 .is_ok_and(|target| target.is_file() && !target.starts_with(root))
         })
+}
+
+#[cfg(windows)]
+fn windows_shell(system_root: Option<&OsStr>) -> Option<PathBuf> {
+    system_root
+        .map(Path::new)
+        .filter(|path| path.is_absolute())
+        .map(|path| path.join("System32/WindowsPowerShell/v1.0/powershell.exe"))
+}
+
+#[cfg(not(windows))]
+const UNIX_DEFAULT_SHELL: &str = if cfg!(target_os = "macos") {
+    "/bin/zsh"
+} else {
+    "/bin/bash"
+};
+
+#[cfg(not(windows))]
+fn unix_shell(shell: Option<&OsStr>) -> PathBuf {
+    shell
+        .map(Path::new)
+        .filter(|path| path.is_absolute())
+        .unwrap_or_else(|| Path::new(UNIX_DEFAULT_SHELL))
+        .to_owned()
 }
 
 #[derive(Clone, Serialize)]
@@ -462,13 +540,19 @@ pub fn start_terminal(
     if terminal.is_some() {
         return Err("A terminal is already running.".into());
     }
-    let system = std::env::var_os("SystemRoot").ok_or("Windows SystemRoot was not found.")?;
-    let shell = PathBuf::from(system).join("System32/WindowsPowerShell/v1.0/powershell.exe");
+    #[cfg(windows)]
+    let shell = windows_shell(std::env::var_os("SystemRoot").as_deref())
+        .filter(|path| path.is_file())
+        .or_else(|| find_program("powershell", &directory))
+        .ok_or("PowerShell was not found.")?;
+    #[cfg(not(windows))]
+    let shell = unix_shell(std::env::var_os("SHELL").as_deref());
     let pair = native_pty_system()
         .openpty(size(rows, cols))
         .map_err(error)?;
     let mut cmd = CommandBuilder::new(shell);
     cmd.cwd(directory);
+    #[cfg(windows)]
     cmd.arg("-NoLogo");
     let mut child = pair.slave.spawn_command(cmd).map_err(error)?;
     drop(pair.slave);
@@ -552,8 +636,8 @@ pub async fn project_git(
 ) -> Result<String> {
     let directory = root(&project, true)?;
     tauri::async_runtime::spawn_blocking(move || {
-        let executable = find_program("git.exe", &directory)
-            .ok_or("Install Git for Windows and add it to PATH.")?;
+        let executable =
+            find_program("git", &directory).ok_or("Install Git and add it to PATH.")?;
         let mut cmd = command(executable, &directory);
         cmd.args([
             "--no-pager",
@@ -597,9 +681,9 @@ pub async fn project_git(
             }
             _ => return Err("Unsupported Git action.".into()),
         }
-        let output = cmd.output().map_err(|e| {
-            format!("Could not start Git. Install Git for Windows and add it to PATH. {e}")
-        })?;
+        let output = cmd
+            .output()
+            .map_err(|e| format!("Could not start Git. Install Git and add it to PATH. {e}"))?;
         if output.status.success() {
             Ok(String::from_utf8_lossy(&output.stdout).into_owned())
         } else {

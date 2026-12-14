@@ -14,15 +14,13 @@ import { redo, undo } from '@codemirror/commands';
 import { decodeWorkspaceText, listWorkspace, readWorkspaceText } from './workspace';
 import { ProjectTools } from './project-tools';
 import { LanguageServices } from './language-services';
+import { signInToMeApps } from './account';
 import {
   formatBytes,
   getAuthSession,
   saveAuthSession,
   clearAuthSession,
-  createMockAuthSession,
-  onAuthSessionChange,
   checkSoftwareUpdate,
-  importAuthSyncCode,
   type AuthSession,
   type SoftwareUpdateInfo,
 } from '@mecraft/core-bridge';
@@ -36,6 +34,8 @@ const iconPaths = {
   folder: '<path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9H3Z"/>',
   preview: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14"/>',
   file: '<path d="M6 3h8l4 4v14H6V3Zm8 0v5h4"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  eye: '<path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z"/><circle cx="12" cy="12" r="2.5"/>',
 };
 
 interface WorkspaceSessionEntry {
@@ -438,12 +438,8 @@ console.log(describeWorkspace(workspace));
   public contextMenuTargetId: string | null = null;
   public contextMenuPos: { x: number; y: number } = { x: 0, y: 0 };
 
-  // ── Auth & Session State (Google-Only Desktop) ──
   public currentSession: AuthSession | null = null;
-  public isAuthModalOpen: boolean = false;
-  public authLoading: boolean = false;
-  public authError: string = '';
-  public showSyncImport: boolean = false;
+  private authRequest?: AbortController;
 
   // ── Steam-Style Startup Auto-Updater State ──
   public isSteamUpdating: boolean = false;
@@ -456,11 +452,10 @@ console.log(describeWorkspace(workspace));
   public steamUpdateCompleted: boolean = false;
 
   constructor() {
-    this.currentSession = getAuthSession();
-    onAuthSessionChange((session) => {
+    const session = getAuthSession();
+    if (session && session.expiresAt > Date.now() && session.accessToken?.split('.').length === 3) {
       this.currentSession = session;
-      this.render();
-    });
+    }
     this.initGlobalShortcuts();
 
   }
@@ -506,6 +501,7 @@ console.log(describeWorkspace(workspace));
     }
 
     window.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (this.rootEl?.querySelector('#meide-sign-in[open]')) return;
       // Ctrl+S: Save
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
         e.preventDefault();
@@ -630,6 +626,7 @@ console.log(describeWorkspace(workspace));
     const language = activeFile?.language === 'plaintext' ? 'Plain Text' : activeFile?.language;
     const languageNames: Record<string, string> = { typescript: 'TypeScript', javascript: 'JavaScript', markdown: 'Markdown', json: 'JSON', html: 'HTML', css: 'CSS', rust: 'Rust', python: 'Python', sql: 'SQL' };
 
+    this.authRequest?.abort();
     this.rootEl.innerHTML = `
       <div class="meide-app-shell">
         <header class="meide-titlebar">
@@ -676,7 +673,9 @@ console.log(describeWorkspace(workspace));
               <summary aria-label="${text('More actions', 'คำสั่งเพิ่มเติม')}">···</summary>
               <div class="ide-settings-menu">
                 <button type="button" id="meide-btn-lang">${this.lang === 'th' ? 'English' : 'ภาษาไทย'}</button>
-                <button type="button" id="meide-btn-auth">${text('meApps Account', 'บัญชี meApps')}</button>
+                ${this.currentSession
+                  ? `<button type="button" id="meide-btn-sign-out" title="${escapeHtml(this.currentSession.user.email)}">${text('Sign out of meApps', 'ออกจากระบบ meApps')}</button>`
+                  : `<button type="button" id="meide-btn-auth">${text('meApps Account', 'บัญชี meApps')}</button>`}
               </div>
             </details>
             <input type="file" id="meide-folder-input" webkitdirectory directory hidden />
@@ -775,7 +774,7 @@ console.log(describeWorkspace(workspace));
         ${this.isContextMenuOpen ? this.renderContextMenuHtml() : ''}
       </div>
       ${this.renderSteamSplashUpdater()}
-      ${this.renderDesktopGoogleAuthModal()}
+      ${this.renderSignInDialog()}
     `;
 
     const tree = this.rootEl.querySelector<HTMLElement>('#meide-workspace-files-list');
@@ -833,41 +832,7 @@ console.log(describeWorkspace(workspace));
       this.runSteamStartupUpdate({ force: true });
     });
 
-    // Auth Modal Handlers
-    this.rootEl.querySelector('#meide-btn-auth')?.addEventListener('click', () => {
-      this.isAuthModalOpen = true;
-      this.authError = '';
-      this.render();
-    });
-    this.rootEl.querySelector('#btn-close-auth-modal')?.addEventListener('click', () => {
-      this.isAuthModalOpen = false;
-      this.render();
-    });
-    this.rootEl.querySelector('#modal-auth-backdrop')?.addEventListener('click', () => {
-      this.isAuthModalOpen = false;
-      this.render();
-    });
-    this.rootEl.querySelector('#modal-btn-auth-google')?.addEventListener('click', () => {
-      this.handleGoogleAuth();
-    });
-    this.rootEl.querySelector('#btn-toggle-sync-import')?.addEventListener('click', () => {
-      this.toggleSyncDrawer();
-    });
-    this.rootEl.querySelector('#btn-submit-sync-code')?.addEventListener('click', () => {
-      const input = this.rootEl?.querySelector('#input-sync-code') as HTMLInputElement | null;
-      const val = input?.value?.trim();
-      if (!val) return;
-      const session = importAuthSyncCode(val);
-      if (session) {
-        saveAuthSession(session);
-        this.currentSession = session;
-        this.isAuthModalOpen = false;
-        this.render();
-      } else {
-        this.authError = 'Invalid sync code';
-        this.render();
-      }
-    });
+    this.bindSignInDialog(this.rootEl);
 
     const onClick = (selector: string, action: () => void) => {
       this.rootEl?.querySelectorAll(selector).forEach(button => button.addEventListener('click', action));
@@ -1713,11 +1678,6 @@ console.log(describeWorkspace(workspace));
     this.render();
   }
 
-  public toggleSyncDrawer(): void {
-    this.showSyncImport = !this.showSyncImport;
-    this.render();
-  }
-
   public runSteamStartupUpdate(options: { speedMs?: number; force?: boolean } = {}): { dismiss: () => void } {
     const delay = (ms: number) => new Promise(res => setTimeout(res, ms));
     const stepDuration = options.speedMs ?? 300;
@@ -1726,7 +1686,7 @@ console.log(describeWorkspace(workspace));
     this.steamUpdateProgress = 8;
     this.steamUpdateStep = 1;
     this.steamUpdateStatus = this.lang === 'th' ? 'กำลังเชื่อมต่อไปยังศูนย์อัปเดต meIDE...' : 'Connecting to meApps Package Registry...';
-    this.steamUpdateSubstatus = 'https://registry.mecrafts.dev (Mirror 1)';
+    this.steamUpdateSubstatus = 'Checking GitHub Releases…';
     this.steamUpdateSpeed = '1.8 MB/s';
     this.steamUpdateLogs = [
       `[${new Date().toLocaleTimeString()}] Initializing meIDE Steam-Class Auto-Updater v${appVersion}`,
@@ -1854,78 +1814,114 @@ console.log(describeWorkspace(workspace));
     `;
   }
 
-  public renderDesktopGoogleAuthModal(): string {
-    const isTh = this.lang === 'th';
+  private renderSignInDialog(): string {
+    const text = (en: string, th: string) => this.lang === 'th' ? th : en;
     return `
-    <div class="auth-modal-overlay ${this.isAuthModalOpen ? 'active' : ''}" id="auth-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="modal-auth-title" ${this.isAuthModalOpen ? '' : 'hidden'}>
-      <div class="auth-modal-backdrop" id="modal-auth-backdrop"></div>
-      <div class="auth-gate-card auth-modal-card desktop-google-auth-card">
-        <button type="button" class="auth-modal-close" id="btn-close-auth-modal" aria-label="Close dialog">✕</button>
-        <div class="auth-brand">
-          <div class="auth-brand-emblem" aria-hidden="true" style="font-size: 26px; margin-bottom: 8px;">
-            💻
-          </div>
-          <h2 class="auth-title" id="modal-auth-title" style="color: #ffffff; font-size: 18px; margin-bottom: 4px;">${isTh ? 'บัญชี meIDE AI Workstation' : 'meIDE Studio Account'}</h2>
-          <p class="auth-subtitle" style="font-size: 13px; color: #94a3b8; margin-bottom: 16px;">${isTh ? 'เข้าสู่ระบบด้วยบัญชี Google เพื่อซิงค์สิทธิ์และใบอนุญาตโปรแกรม' : 'Sign in with Google to synchronize your licenses and cloud entitlements.'}</p>
+      <dialog class="meide-auth-dialog" id="meide-sign-in" aria-labelledby="modal-auth-title">
+        <div class="meide-auth-card">
+          <button class="meide-auth-icon meide-auth-close" type="button" id="btn-close-auth-modal" aria-label="${text('Close sign-in', 'ปิดหน้าต่างเข้าสู่ระบบ')}">${icon('close')}</button>
+          <h2 id="modal-auth-title">${text('Sign in to meApps', 'เข้าสู่ระบบ meApps')}</h2>
+          <form id="meide-auth-form">
+            <label for="meide-auth-email">${text('Email / Gmail', 'อีเมล / Gmail')}</label>
+            <input type="email" id="meide-auth-email" autocomplete="username" required autofocus>
+            <label for="meide-auth-password">${text('Password', 'รหัสผ่าน')}</label>
+            <div class="meide-auth-password">
+              <input type="password" id="meide-auth-password" autocomplete="current-password" required>
+              <button class="meide-auth-icon" type="button" id="meide-auth-show-password" aria-label="${text('Show password', 'แสดงรหัสผ่าน')}" aria-pressed="false">${icon('eye')}</button>
+            </div>
+            <p class="meide-auth-error" id="meide-auth-error" role="alert"></p>
+            <button class="meide-auth-submit" type="submit" id="meide-auth-submit">${text('Sign In', 'เข้าสู่ระบบ')}</button>
+          </form>
+          <button class="meide-auth-guest" type="button" id="meide-continue-guest">${text('Continue as Guest', 'ใช้งานต่อโดยไม่ต้องเข้าสู่ระบบ')}</button>
+          <a class="meide-auth-signup" href="https://meapps.vercel.app/auth?tab=signup&amp;source=desktop" target="_blank" rel="noopener noreferrer" id="modal-link-web-signup">${text('Create account on meApps Web →', 'สมัครสมาชิกที่เว็บ meApps →')}</a>
         </div>
-
-        ${this.authError ? `
-          <div class="auth-alert error" role="alert" style="margin-bottom: 12px; color: #ef4444; font-size: 12px;">
-            <span>⚠️ ${escapeHtml(this.authError)}</span>
-          </div>
-        ` : ''}
-
-        <button type="button" class="btn-auth-google btn-desktop-google-login" id="modal-btn-auth-google" ${this.authLoading ? 'disabled' : ''}>
-          <svg width="20" height="20" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/></svg>
-          <span>${this.authLoading ? (isTh ? 'กำลังเชื่อมต่อ Google...' : 'Connecting to Google...') : (isTh ? 'เข้าสู่ระบบด้วย Google' : 'Sign in with Google')}</span>
-        </button>
-
-        <div class="desktop-auth-signup-box" style="margin-top: 14px; padding: 12px 14px; background: rgba(255, 255, 255, 0.03); border: 1px dashed rgba(255, 255, 255, 0.15); border-radius: 10px; text-align: center;">
-          <span style="font-size: 12px; color: #94a3b8; display: block; margin-bottom: 4px;">${isTh ? 'ยังไม่มีบัญชี meApps หรือต้องการสมัครสมาชิกใหม่?' : "Don't have an account or need to register?"}</span>
-          <a href="https://meapps.vercel.app/auth?action=signup&source=desktop" target="_blank" class="btn-desktop-web-link" id="modal-link-web-signup" style="color: #d4af37; font-size: 13px; font-weight: 600; text-decoration: none;">
-            <span>${isTh ? 'ไปยังหน้าเว็บเพื่อสมัครสมาชิก →' : 'Register on Web Portal →'}</span>
-          </a>
-        </div>
-
-        <div class="auth-sync-desktop-box" style="margin-top: 12px;">
-          <button type="button" class="btn-toggle-sync-import" id="btn-toggle-sync-import" style="background: transparent; border: none; color: #818cf8; font-size: 12px; cursor: pointer;">
-            ${this.showSyncImport 
-              ? (isTh ? '▲ ซ่อนช่องกรอกรหัสจากเว็บ' : '▲ Hide Web Sync Input') 
-              : (isTh ? '📥 หรือวางรหัสเชื่อมต่อจาก meApps Web' : '📥 Or Paste Sync Code from meApps Web')}
-          </button>
-          <div id="sync-import-drawer" style="${this.showSyncImport ? 'margin-top: 8px; display: flex; gap: 6px;' : 'display: none;'}">
-            <input type="text" id="input-sync-code" placeholder="MC3.xxx..." style="flex: 1; background: rgba(0, 0, 0, 0.5); border: 1px solid #334155; color: #ffffff; padding: 6px 10px; border-radius: 6px; font-size: 11px;" />
-            <button type="button" id="btn-submit-sync-code" style="background: #6366f1; color: #fff; border: none; padding: 6px 12px; border-radius: 6px; font-size: 12px; cursor: pointer;">${isTh ? 'นำเข้า' : 'Import'}</button>
-          </div>
-        </div>
-
-        <div class="auth-trust-badges" style="margin-top: 16px; display: flex; flex-direction: column; gap: 6px; text-align: left;">
-          <div style="font-size: 11px; color: #94a3b8;">🔒 ${isTh ? 'ประมวลผลใน RAM เครื่อง 100%' : '100% In-Device RAM (Zero Cloud Storage)'}</div>
-          <div style="font-size: 11px; color: #94a3b8;">🛡️ ${isTh ? 'Google Verified OAuth ความปลอดภัยระดับองค์กร' : 'Google Verified OAuth Enterprise Security'}</div>
-          <div style="font-size: 11px; color: #94a3b8;">⚡ ${isTh ? 'รองรับ Offline Grace 30 วัน' : '30-Day Offline Grace Mode Supported'}</div>
-        </div>
-      </div>
-    </div>`;
+      </dialog>`;
   }
 
-  public async handleGoogleAuth(): Promise<void> {
-    this.authLoading = true;
-    this.authError = '';
-    this.render();
+  private bindSignInDialog(root: HTMLElement): void {
+    const dialog = root.querySelector<HTMLDialogElement>('#meide-sign-in')!;
+    const form = dialog.querySelector<HTMLFormElement>('#meide-auth-form')!;
+    const email = dialog.querySelector<HTMLInputElement>('#meide-auth-email')!;
+    const password = dialog.querySelector<HTMLInputElement>('#meide-auth-password')!;
+    const showPassword = dialog.querySelector<HTMLButtonElement>('#meide-auth-show-password')!;
+    const submit = dialog.querySelector<HTMLButtonElement>('#meide-auth-submit')!;
+    const error = dialog.querySelector<HTMLElement>('#meide-auth-error')!;
+    const text = (en: string, th: string) => this.lang === 'th' ? th : en;
+    const focusMenu = () => root.querySelector<HTMLElement>('.ide-settings-end summary')?.focus();
+    const dismiss = () => {
+      this.authRequest?.abort();
+      dialog.close();
+      form.reset();
+      password.setAttribute('type', 'password');
+      showPassword.setAttribute('aria-pressed', 'false');
+      error.textContent = '';
+      focusMenu();
+    };
 
-    try {
-      const session = createMockAuthSession('developer@mecraft.dev', 'pro_monthly');
-      session.user.fullName = 'meIDE Pro Creator';
-      saveAuthSession(session);
-      this.currentSession = session;
-      this.authLoading = false;
-      this.isAuthModalOpen = false;
+    root.querySelector('#meide-btn-auth')?.addEventListener('click', () => dialog.showModal());
+    root.querySelector('#meide-btn-sign-out')?.addEventListener('click', () => {
+      clearAuthSession();
+      this.currentSession = null;
       this.render();
-    } catch (err: any) {
-      this.authLoading = false;
-      this.authError = err?.message || 'Google authentication failed';
-      this.render();
-    }
+      focusMenu();
+    });
+    dialog.querySelector('#btn-close-auth-modal')?.addEventListener('click', dismiss);
+    dialog.querySelector('#meide-continue-guest')?.addEventListener('click', dismiss);
+    dialog.querySelector('#modal-link-web-signup')?.addEventListener('click', event => {
+      if (!isTauri()) return;
+      event.preventDefault();
+      void invoke('open_meapps_signup').catch(() => {
+        error.textContent = text('Could not open your browser.', 'เปิดเว็บเบราว์เซอร์ไม่สำเร็จ');
+      });
+    });
+    dialog.addEventListener('cancel', event => {
+      event.preventDefault();
+      dismiss();
+    });
+    let pointerStartedOnBackdrop = false;
+    dialog.addEventListener('pointerdown', event => {
+      pointerStartedOnBackdrop = event.target === dialog;
+    });
+    dialog.addEventListener('click', event => {
+      if (event.target === dialog && pointerStartedOnBackdrop) dismiss();
+    });
+    showPassword.addEventListener('click', () => {
+      const visible = password.getAttribute('type') === 'password';
+      password.setAttribute('type', visible ? 'text' : 'password');
+      showPassword.setAttribute('aria-pressed', String(visible));
+    });
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (submit.disabled) return;
+      const request = new AbortController();
+      this.authRequest = request;
+      submit.disabled = true;
+      submit.textContent = text('Signing in…', 'กำลังเข้าสู่ระบบ…');
+      error.textContent = '';
+      try {
+        const session = await signInToMeApps(email.value.trim(), password.value, request.signal);
+        if (request.signal.aborted) return;
+        if (!session) {
+          error.textContent = text('Check your email and password and confirm your email address.', 'ตรวจสอบอีเมลและรหัสผ่าน และยืนยันที่อยู่อีเมลของคุณ');
+          return;
+        }
+        this.currentSession = session;
+        saveAuthSession(session);
+        dismiss();
+        this.render();
+        focusMenu();
+      } catch {
+        if (!request.signal.aborted) {
+          error.textContent = text('Could not sign in to meApps. Try again or continue as a guest.', 'เข้าสู่ระบบ meApps ไม่สำเร็จ ลองอีกครั้งหรือใช้งานต่อโดยไม่ต้องเข้าสู่ระบบ');
+        }
+      } finally {
+        if (this.authRequest === request) {
+          this.authRequest = undefined;
+          submit.disabled = false;
+          submit.textContent = text('Sign In', 'เข้าสู่ระบบ');
+        }
+      }
+    });
   }
 
   public handleTerminalCommand(cmd: string): void {

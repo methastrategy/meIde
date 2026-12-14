@@ -6,7 +6,7 @@ use std::{
     fs,
     io::{BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
-    process::{Child, Stdio},
+    process::{Child, Command, Stdio},
     sync::{Arc, Mutex},
 };
 use tauri::{AppHandle, Manager, State, ipc::Channel};
@@ -41,8 +41,22 @@ impl Drop for Processes {
 }
 
 fn local_python(root: &Path) -> Option<PathBuf> {
+    #[cfg(windows)]
     let path = root.join(".venv/Scripts/python.exe");
-    dunce::canonicalize(path).ok().filter(|path| path.is_file())
+    #[cfg(not(windows))]
+    let path = root.join(".venv/bin/python");
+    // Invoking the symlink itself lets Python discover the virtual environment.
+    path.is_file().then_some(path)
+}
+
+fn is_python_name(name: &str) -> bool {
+    #[cfg(windows)]
+    return name.eq_ignore_ascii_case("python.exe");
+    #[cfg(not(windows))]
+    return matches!(name, "python" | "python3")
+        || name.strip_prefix("python3.").is_some_and(|minor| {
+            !minor.is_empty() && minor.bytes().all(|byte| byte.is_ascii_digit())
+        });
 }
 
 fn settings_file(app: &AppHandle) -> Result<PathBuf> {
@@ -65,14 +79,14 @@ fn interpreters(app: &AppHandle) -> Result<HashMap<PathBuf, PathBuf>> {
 pub fn select_python(app: AppHandle, project: State<'_, Project>, path: PathBuf) -> Result<()> {
     let root = root(&project, false)?;
     scope(&app, &path)?;
-    let path = dunce::canonicalize(path).map_err(error)?;
-    if !path.is_file()
+    if !path.is_absolute()
+        || !path.is_file()
         || !path
             .file_name()
             .and_then(|name| name.to_str())
-            .is_some_and(|name| name.eq_ignore_ascii_case("python.exe"))
+            .is_some_and(is_python_name)
     {
-        return Err("Select an installed python.exe.".into());
+        return Err("Select an installed Python interpreter.".into());
     }
     let file = settings_file(&app)?;
     fs::create_dir_all(file.parent().ok_or("Invalid data path.")?).map_err(error)?;
@@ -90,43 +104,90 @@ fn python(app: &AppHandle, root: &Path) -> Result<PathBuf> {
         return if path.is_file() {
             Ok(path)
         } else {
-            Err("The selected interpreter is missing. Pick a new python.exe.".into())
+            Err("The selected interpreter is missing. Pick a new Python interpreter.".into())
         };
     }
+    #[cfg(windows)]
+    let path_python = || find_program("python", root);
+    #[cfg(not(windows))]
+    let path_python = || find_program("python3", root).or_else(|| find_program("python", root));
     local_python(root)
-        .or_else(|| find_program("python.exe", root))
+        .or_else(path_python)
         .ok_or("Install Python or create .venv in this project.".into())
 }
 
 fn node(root: &Path) -> Result<PathBuf> {
-    find_program("node.exe", root).ok_or("Install Node.js and add it to PATH.".into())
+    find_program("node", root).ok_or("Install Node.js and add it to PATH.".into())
 }
 
-fn npm_cli(root: &Path) -> Result<PathBuf> {
+#[cfg(windows)]
+fn npm_command(root: &Path) -> Result<Command> {
     let node = node(root)?;
     let path = node
         .parent()
         .ok_or("Invalid Node path.")?
         .join("node_modules/npm/bin/npm-cli.js");
     if path.is_file() {
-        Ok(path)
+        let mut cmd = command(node, root);
+        cmd.arg(path);
+        Ok(cmd)
     } else {
         Err("npm was not found beside Node.js.".into())
     }
 }
 
-fn typescript_lsp(root: &Path) -> Result<PathBuf> {
-    let bin = find_program("typescript-language-server.cmd", root)
-        .ok_or("Install typescript and typescript-language-server globally with npm.")?;
-    let path = bin
-        .parent()
-        .ok_or("Invalid server path.")?
-        .join("node_modules/typescript-language-server/lib/cli.mjs");
-    if path.is_file() {
-        Ok(path)
-    } else {
-        Err("The TypeScript language server entry point is missing.".into())
-    }
+#[cfg(not(windows))]
+fn npm_command(root: &Path) -> Result<Command> {
+    let npm = find_program("npm", root).ok_or("Install npm and add it to PATH.")?;
+    Ok(command(npm, root))
+}
+
+fn typescript_command(root: &Path) -> Result<Command> {
+    let install = "Install typescript and typescript-language-server globally with npm.";
+    #[cfg(windows)]
+    let mut cmd = {
+        let bin =
+            crate::project::find_in_path("typescript-language-server.cmd", root).ok_or(install)?;
+        let path = bin
+            .parent()
+            .ok_or("Invalid server path.")?
+            .join("node_modules/typescript-language-server/lib/cli.mjs");
+        if !path.is_file() {
+            return Err("The TypeScript language server entry point is missing.".into());
+        }
+        let mut cmd = command(node(root)?, root);
+        cmd.arg(path);
+        cmd
+    };
+    #[cfg(not(windows))]
+    let mut cmd = command(
+        find_program("typescript-language-server", root).ok_or(install)?,
+        root,
+    );
+    cmd.arg("--stdio");
+    Ok(cmd)
+}
+
+fn has_python_module(interpreter: &Path, module: &str) -> bool {
+    let Some(bin) = interpreter.parent() else {
+        return false;
+    };
+    #[cfg(windows)]
+    return [
+        bin.join("Lib/site-packages"),
+        bin.join("../Lib/site-packages"),
+    ]
+    .iter()
+    .any(|site| site.join(module).is_dir());
+    #[cfg(not(windows))]
+    return fs::read_dir(bin.join("../lib"))
+        .into_iter()
+        .flatten()
+        .filter_map(std::result::Result::ok)
+        .any(|entry| {
+            entry.file_name().to_string_lossy().starts_with("python")
+                && entry.path().join("site-packages").join(module).is_dir()
+        });
 }
 
 #[derive(Serialize)]
@@ -149,29 +210,21 @@ pub fn toolchain(app: AppHandle, project: State<'_, Project>) -> Result<Toolchai
     let python = python(&app, &root).ok();
     let has_module = |name: &str| {
         python
-            .as_ref()
-            .and_then(|path| path.parent())
-            .is_some_and(|parent| {
-                [
-                    parent.join("Lib/site-packages"),
-                    parent.join("../Lib/site-packages"),
-                ]
-                .iter()
-                .any(|site| site.join(name).is_dir())
-            })
+            .as_deref()
+            .is_some_and(|path| has_python_module(path, name))
     };
     let pylsp = has_module("pylsp");
     let pytest = has_module("pytest");
     Ok(Toolchain {
         node: node(&root).ok(),
-        npm: npm_cli(&root).is_ok(),
-        typescript: typescript_lsp(&root).is_ok(),
+        npm: npm_command(&root).is_ok(),
+        typescript: typescript_command(&root).is_ok(),
         python,
-        cargo: find_program("cargo.exe", &root),
+        cargo: find_program("cargo", &root),
         pylsp,
         pytest,
-        rust_analyzer: find_program("rust-analyzer.exe", &root),
-        git: find_program("git.exe", &root),
+        rust_analyzer: find_program("rust-analyzer", &root),
+        git: find_program("git", &root),
     })
 }
 
@@ -238,8 +291,8 @@ pub fn run_project_task(
             {
                 return Err("Unknown npm script.".into());
             }
-            let mut cmd = command(node(&directory)?, &directory);
-            cmd.arg(npm_cli(&directory)?).args(["run", "--", &argument]);
+            let mut cmd = npm_command(&directory)?;
+            cmd.args(["run", "--", &argument]);
             cmd
         }
         "python" | "pytest" => {
@@ -261,7 +314,7 @@ pub fn run_project_task(
         }
         "cargo-run" | "cargo-check" | "cargo-test" => {
             let mut cmd = command(
-                find_program("cargo.exe", &directory).ok_or("Install Rust with rustup.")?,
+                find_program("cargo", &directory).ok_or("Install Rust with rustup.")?,
                 &directory,
             );
             cmd.arg(task.trim_start_matches("cargo-"));
@@ -349,18 +402,14 @@ pub fn start_language(
         }
     }
     let mut cmd = match language.as_str() {
-        "typescript" => {
-            let mut cmd = command(node(&directory)?, &directory);
-            cmd.arg(typescript_lsp(&directory)?).arg("--stdio");
-            cmd
-        }
+        "typescript" => typescript_command(&directory)?,
         "python" => {
             let mut cmd = command(python(&app, &directory)?, &directory);
             cmd.args(["-m", "pylsp"]);
             cmd
         }
         "rust" => command(
-            find_program("rust-analyzer.exe", &directory)
+            find_program("rust-analyzer", &directory)
                 .ok_or("Install rust-analyzer with rustup.")?,
             &directory,
         ),

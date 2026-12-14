@@ -199,28 +199,51 @@ describe('meIDE Standalone AI IDE Engine Suite', () => {
     expect(app.isSteamUpdating).toBe(false);
   });
 
-  it('renders and manages desktop Google-only auth modal and sync import drawer', () => {
+  it('renders an optional email/password dialog with a web signup link', () => {
     const { doc } = setupMockDom();
     doc.body.innerHTML = '<div id="app"></div>';
     const app = new MeIDEApp();
     app.mount(doc.getElementById('app')!);
 
-    app.isAuthModalOpen = true;
-    app.renderDesktopGoogleAuthModal();
+    const dialog = doc.getElementById('meide-sign-in');
+    expect(dialog?.tagName).toBe('DIALOG');
+    expect(dialog?.hasAttribute('open')).toBe(false);
+    expect(dialog?.querySelector('#meide-auth-email')?.getAttribute('type')).toBe('email');
+    expect(dialog?.querySelector('#meide-auth-password')?.getAttribute('type')).toBe('password');
+    expect(dialog?.querySelector('#meide-auth-show-password')?.querySelector('svg')).not.toBeNull();
+    expect(dialog?.querySelector('#btn-close-auth-modal')?.querySelector('svg')).not.toBeNull();
+    const signup = new URL(dialog?.querySelector('#modal-link-web-signup')?.getAttribute('href')?.replace('&amp;', '&'));
+    expect(signup.toString()).toBe('https://meapps.vercel.app/auth?tab=signup&source=desktop');
+    expect(doc.getElementById('modal-btn-auth-google')).toBeNull();
+    expect(doc.getElementById('sync-import-drawer')).toBeNull();
+    expect(doc.querySelector('.auth-trust-badges')).toBeNull();
+  });
 
-    expect(doc.body.innerHTML).toContain('modal-btn-auth-google');
-    expect(doc.body.innerHTML).toContain('modal-link-web-signup');
-    expect(doc.body.innerHTML).toContain('btn-toggle-sync-import');
+  it('continues as a guest and uses local workspace commands without a session', () => {
+    const { doc } = setupMockDom();
+    doc.body.innerHTML = '<div id="app"></div>';
+    const app = new MeIDEApp();
+    app.mount(doc.getElementById('app')!);
+    const dialog = doc.getElementById('meide-sign-in');
+    // Emulate the two native dialog lifecycle methods missing from the test DOM.
+    dialog.showModal = () => dialog.setAttribute('open', '');
+    dialog.close = () => {
+      dialog.removeAttribute('open');
+      dialog.dispatchEvent({ type: 'close' });
+    };
+    dialog.querySelector('form').reset = () => {};
+    doc.getElementById('meide-btn-auth').focus = () => {};
+    doc.getElementById('meide-btn-auth').click();
+    expect(dialog.hasAttribute('open')).toBe(true);
+    doc.getElementById('meide-continue-guest').click();
+    expect(dialog.hasAttribute('open')).toBe(false);
 
-    // Test toggle sync drawer
-    app.toggleSyncDrawer();
-    expect(app.showSyncImport).toBe(true);
-
-    // Test Google auth execution
-    app.handleGoogleAuth();
-    expect(app.currentSession).not.toBeNull();
-    expect(app.currentSession?.user.email).toBe('developer@mecraft.dev');
-    expect(app.isAuthModalOpen).toBe(false);
+    const initialFiles = app.ideFiles.length;
+    app.handleNewFile();
+    expect(app.ideFiles).toHaveLength(initialFiles + 1);
+    app.handleTerminalCommand('ls');
+    expect(app.terminalHistory.some(line => line.includes(app.ideFiles.at(-1)!.name))).toBe(true);
+    expect(app.currentSession).toBeNull();
   });
 
   it('neutralizes Stored XSS vectors and sanitizes preview HTML', () => {

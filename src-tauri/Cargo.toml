@@ -22,6 +22,7 @@ tauri = { version = "2.12.6", features = [] }
 tauri-plugin-log = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-fs = "2"
+open = { version = "5.4.5", features = ["shellexecute-on-windows"] }
 tempfile = "3"
 portable-pty = "0.9"
 dunce = "1"

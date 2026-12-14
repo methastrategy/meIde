@@ -1,0 +1,15 @@
+{
+  "build": {
+    "beforeBuildCommand": "npm run desktop:prepare && npm run build"
+  },
+  "bundle": {
+    "resources": { "resources/ripgrep/": "bin/" },
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/icon.ico",
+        "startMenuFolder": "meIDE",
+        "installMode": "both"
+      }
+    }
+  }
+}
