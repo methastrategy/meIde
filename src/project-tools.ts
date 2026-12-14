@@ -337,7 +337,7 @@ export class ProjectTools {
     this.body.replaceChildren();
     this.button(this.body, 'Check again', () => this.tools());
     this.button(this.body, 'Choose Python interpreter…', async () => {
-      const path = await openDialog({ title: 'Select python.exe', filters: [{ name: 'Python', extensions: ['exe'] }] });
+      const path = await openDialog({ title: 'Select a Python interpreter' });
       if (path) { await invoke('select_python', { path }); await this.tools(); }
     });
     this.line('Node.js: ' + (tools.node ?? 'Install Node.js and add it to PATH.'));
@@ -348,6 +348,6 @@ export class ProjectTools {
     this.line('pytest: ' + (tools.pytest ? 'Detected' : 'Install pytest in the selected environment.'));
     this.line('Cargo: ' + (tools.cargo ?? 'Install Rust using rustup.'));
     this.line('Rust analyzer: ' + (tools.rustAnalyzer ?? 'rustup component add rust-analyzer'));
-    this.line('Git: ' + (tools.git ?? 'Install Git for Windows and add it to PATH.'));
+    this.line('Git: ' + (tools.git ?? 'Install Git and add it to PATH.'));
   }
 }

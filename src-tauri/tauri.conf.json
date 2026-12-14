@@ -1,13 +1,13 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "meIDE",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "identifier": "com.mecraft.meide",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:5176",
     "beforeDevCommand": "npm run dev",
-    "beforeBuildCommand": "npm run desktop:prepare && npm run build"
+    "beforeBuildCommand": "npm run build"
   },
   "app": {
     "windows": [
@@ -25,25 +25,17 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' data: blob: https://api.github.com https://raw.githubusercontent.com;"
+      "csp": "default-src 'self'; script-src 'self' 'unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' data: blob: https://api.github.com https://raw.githubusercontent.com https://xljpiwxamqzsqlvdwbvy.supabase.co;"
     }
   },
   "bundle": {
     "active": true,
-    "resources": { "resources/ripgrep/": "bin/" },
     "targets": "all",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.ico"
-    ],
-    "windows": {
-      "nsis": {
-        "installerIcon": "icons/icon.ico",
-        "startMenuFolder": "meIDE",
-        "installMode": "both"
-      }
-    }
+    ]
   }
 }
