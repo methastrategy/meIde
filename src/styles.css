@@ -323,6 +323,7 @@
 .meide-auth-guest { margin-top: 8px; border: 1px solid var(--auth-border); }
 .meide-auth-guest:hover { background: #dfbe7717; }
 .meide-auth-signup { margin-top: 8px; color: var(--auth-brass); text-underline-offset: 3px; }
+.meide-auth-recovery { display: table; margin-block: 6px 10px; margin-inline-start: auto; color: var(--auth-brass); font-size: 0.875em; text-underline-offset: 3px; }
 .meide-auth-error { margin: 10px 0 0; color: #ffaaa7; }
 .meide-auth-error:empty { margin: 0; }
 .meide-auth-card :is(input, button, a):focus-visible { outline: 2px solid var(--auth-brass); outline-offset: 2px; }

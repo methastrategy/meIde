@@ -14,7 +14,7 @@ import { redo, undo } from '@codemirror/commands';
 import { decodeWorkspaceText, listWorkspace, readWorkspaceText } from './workspace';
 import { ProjectTools } from './project-tools';
 import { LanguageServices } from './language-services';
-import { signInToMeApps } from './account';
+import { MeAppsSignInError, signInToMeApps } from './account';
 import {
   formatBytes,
   getAuthSession,
@@ -1829,6 +1829,7 @@ console.log(describeWorkspace(workspace));
               <input type="password" id="meide-auth-password" autocomplete="current-password" required>
               <button class="meide-auth-icon" type="button" id="meide-auth-show-password" aria-label="${text('Show password', 'แสดงรหัสผ่าน')}" aria-pressed="false">${icon('eye')}</button>
             </div>
+            <a class="meide-auth-recovery" href="https://meapps.vercel.app/auth?tab=recovery&amp;source=desktop" target="_blank" rel="noopener noreferrer" id="modal-link-web-recovery">${text('Forgot password?', 'ลืมรหัสผ่าน?')}</a>
             <p class="meide-auth-error" id="meide-auth-error" role="alert"></p>
             <button class="meide-auth-submit" type="submit" id="meide-auth-submit">${text('Sign In', 'เข้าสู่ระบบ')}</button>
           </form>
@@ -1867,13 +1868,15 @@ console.log(describeWorkspace(workspace));
     });
     dialog.querySelector('#btn-close-auth-modal')?.addEventListener('click', dismiss);
     dialog.querySelector('#meide-continue-guest')?.addEventListener('click', dismiss);
-    dialog.querySelector('#modal-link-web-signup')?.addEventListener('click', event => {
+    const openInBrowser = (command: 'open_meapps_signup' | 'open_meapps_recovery') => (event: Event) => {
       if (!isTauri()) return;
       event.preventDefault();
-      void invoke('open_meapps_signup').catch(() => {
+      void invoke(command).catch(() => {
         error.textContent = text('Could not open your browser.', 'เปิดเว็บเบราว์เซอร์ไม่สำเร็จ');
       });
-    });
+    };
+    dialog.querySelector('#modal-link-web-signup')?.addEventListener('click', openInBrowser('open_meapps_signup'));
+    dialog.querySelector('#modal-link-web-recovery')?.addEventListener('click', openInBrowser('open_meapps_recovery'));
     dialog.addEventListener('cancel', event => {
       event.preventDefault();
       dismiss();
@@ -1894,24 +1897,29 @@ console.log(describeWorkspace(workspace));
       event.preventDefault();
       if (submit.disabled) return;
       const request = new AbortController();
+      const timeout = AbortSignal.timeout(15_000);
       this.authRequest = request;
       submit.disabled = true;
       submit.textContent = text('Signing in…', 'กำลังเข้าสู่ระบบ…');
       error.textContent = '';
       try {
-        const session = await signInToMeApps(email.value.trim(), password.value, request.signal);
+        const session = await signInToMeApps(email.value.trim(), password.value, AbortSignal.any([request.signal, timeout]));
         if (request.signal.aborted) return;
-        if (!session) {
-          error.textContent = text('Check your email and password and confirm your email address.', 'ตรวจสอบอีเมลและรหัสผ่าน และยืนยันที่อยู่อีเมลของคุณ');
-          return;
-        }
         this.currentSession = session;
         saveAuthSession(session);
         dismiss();
         this.render();
         focusMenu();
-      } catch {
-        if (!request.signal.aborted) {
+      } catch (failure) {
+        if (request.signal.aborted) return;
+        const code = failure instanceof MeAppsSignInError ? failure.code : undefined;
+        if (timeout.aborted || code === 'unavailable') {
+          error.textContent = text('Could not reach meApps. Check your connection and try again.', 'เชื่อมต่อ meApps ไม่สำเร็จ ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตแล้วลองอีกครั้ง');
+        } else if (code === 'invalid_credentials') {
+          error.textContent = text('Invalid login credentials. Check your email and password.', 'อีเมลหรือรหัสผ่านไม่ถูกต้อง กรุณาตรวจสอบแล้วลองอีกครั้ง');
+        } else if (code === 'email_not_confirmed') {
+          error.textContent = text('Email not confirmed. Confirm your email on meApps Web, then try again.', 'อีเมลยังไม่ได้รับการยืนยัน กรุณายืนยันอีเมลบนเว็บ meApps แล้วลองอีกครั้ง');
+        } else {
           error.textContent = text('Could not sign in to meApps. Try again or continue as a guest.', 'เข้าสู่ระบบ meApps ไม่สำเร็จ ลองอีกครั้งหรือใช้งานต่อโดยไม่ต้องเข้าสู่ระบบ');
         }
       } finally {

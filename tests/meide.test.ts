@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { setupMockDom } from '../packages/studio-shell/tests/mock-dom';
 import {
   MeIDEApp,
@@ -199,10 +199,11 @@ describe('meIDE Standalone AI IDE Engine Suite', () => {
     expect(app.isSteamUpdating).toBe(false);
   });
 
-  it('renders an optional email/password dialog with a web signup link', () => {
+  it.each([['en', 'Forgot password?'], ['th', 'ลืมรหัสผ่าน?']] as const)('renders signup and password recovery links in %s', (lang, recoveryLabel) => {
     const { doc } = setupMockDom();
     doc.body.innerHTML = '<div id="app"></div>';
     const app = new MeIDEApp();
+    app.lang = lang;
     app.mount(doc.getElementById('app')!);
 
     const dialog = doc.getElementById('meide-sign-in');
@@ -214,9 +215,60 @@ describe('meIDE Standalone AI IDE Engine Suite', () => {
     expect(dialog?.querySelector('#btn-close-auth-modal')?.querySelector('svg')).not.toBeNull();
     const signup = new URL(dialog?.querySelector('#modal-link-web-signup')?.getAttribute('href')?.replace('&amp;', '&'));
     expect(signup.toString()).toBe('https://meapps.vercel.app/auth?tab=signup&source=desktop');
+    const recovery = dialog?.querySelector('#modal-link-web-recovery');
+    expect(recovery?.getAttribute('href')?.replace('&amp;', '&')).toBe('https://meapps.vercel.app/auth?tab=recovery&source=desktop');
+    expect(recovery?.textContent).toBe(recoveryLabel);
+    expect(recovery?.getAttribute('target')).toBe('_blank');
     expect(doc.getElementById('modal-btn-auth-google')).toBeNull();
     expect(doc.getElementById('sync-import-drawer')).toBeNull();
     expect(doc.querySelector('.auth-trust-badges')).toBeNull();
+  });
+
+  it('routes desktop signup and password recovery to their own native commands', () => {
+    const { doc, win } = setupMockDom();
+    doc.body.innerHTML = '<div id="app"></div>';
+    new MeIDEApp().mount(doc.getElementById('app')!);
+    const invoke = vi.fn(async () => undefined);
+    win.__TAURI_INTERNALS__ = { invoke };
+    vi.stubGlobal('isTauri', true);
+    try {
+      const preventDefault = vi.fn();
+      doc.getElementById('modal-link-web-signup').dispatchEvent({ type: 'click', preventDefault });
+      doc.getElementById('modal-link-web-recovery').dispatchEvent({ type: 'click', preventDefault });
+      expect(preventDefault).toHaveBeenCalledTimes(2);
+      expect(invoke.mock.calls).toEqual([
+        ['open_meapps_signup', {}, undefined],
+        ['open_meapps_recovery', {}, undefined],
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([
+    ['invalid credentials', () => Response.json({ error_code: 'invalid_credentials' }, { status: 400 }), 'Invalid login credentials. Check your email and password.'],
+    ['unconfirmed email', () => Response.json({ error_code: 'email_not_confirmed' }, { status: 422 }), 'Email not confirmed. Confirm your email on meApps Web, then try again.'],
+    ['legacy msg', () => Response.json({ msg: 'Email not confirmed' }, { status: 400 }), 'Email not confirmed. Confirm your email on meApps Web, then try again.'],
+    ['legacy error_description', () => Response.json({ error_description: 'Invalid login credentials' }, { status: 422 }), 'Invalid login credentials. Check your email and password.'],
+    ['network failure', () => { throw new TypeError('Failed to fetch'); }, 'Could not reach meApps. Check your connection and try again.'],
+    ['server failure', () => new Response(null, { status: 503 }), 'Could not reach meApps. Check your connection and try again.'],
+  ])('shows the sign-in message for %s', async (_scenario, respond, message) => {
+    const { doc } = setupMockDom();
+    doc.body.innerHTML = '<div id="app"></div>';
+    const app = new MeIDEApp();
+    app.mount(doc.getElementById('app')!);
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => respond());
+    try {
+      doc.getElementById('meide-auth-email').value = 'account@example.invalid';
+      doc.getElementById('meide-auth-password').value = 'test-only-placeholder';
+      doc.getElementById('meide-auth-form').dispatchEvent({ type: 'submit', preventDefault() {} });
+
+      await vi.waitFor(() => expect(doc.getElementById('meide-auth-error').textContent).toBe(message));
+      expect(doc.getElementById('meide-auth-submit').disabled).toBe(false);
+      expect(app.currentSession).toBeNull();
+    } finally {
+      fetch.mockRestore();
+    }
   });
 
   it('continues as a guest and uses local workspace commands without a session', () => {

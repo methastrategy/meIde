@@ -8,10 +8,16 @@ fn get_cli_file_path() -> Option<String> {
 
 #[tauri::command]
 async fn open_meapps_signup() -> Result<(), String> {
-  tauri::async_runtime::spawn_blocking(|| {
-    open::that_detached("https://meapps.vercel.app/auth?tab=signup&source=desktop")
-      .map_err(project::error)
-  })
+  open_meapps_auth_page("https://meapps.vercel.app/auth?tab=signup&source=desktop").await
+}
+
+#[tauri::command]
+async fn open_meapps_recovery() -> Result<(), String> {
+  open_meapps_auth_page("https://meapps.vercel.app/auth?tab=recovery&source=desktop").await
+}
+
+async fn open_meapps_auth_page(url: &'static str) -> Result<(), String> {
+  tauri::async_runtime::spawn_blocking(move || open::that_detached(url).map_err(project::error))
   .await
   .map_err(project::error)?
 }
@@ -23,7 +29,7 @@ pub fn run() {
     .plugin(tauri_plugin_fs::init())
     .manage(project::Project::default())
     .invoke_handler(tauri::generate_handler![
-      get_cli_file_path, open_meapps_signup, project::save_document, project::set_project, project::trust_project,
+      get_cli_file_path, open_meapps_signup, open_meapps_recovery, project::save_document, project::set_project, project::trust_project,
       project::recent_projects, project::resume_project, project::load_project_session,
       project::save_project_session,
       project::cancel_search, project::search_project, project::start_terminal, project::terminal_input,
